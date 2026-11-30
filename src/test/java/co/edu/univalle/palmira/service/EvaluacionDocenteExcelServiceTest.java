@@ -67,7 +67,7 @@ class EvaluacionDocenteExcelServiceTest {
         when(asignaturaRepository.findById("MAT101")).thenReturn(Optional.of(asig));
         when(evaluacionDocenteRepository.findByDocenteIdAndAsignaturaCodeCourseAndPeriodoId(any(), any(), any()))
                 .thenReturn(Optional.empty());
-        when(evaluacionDocenteRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(evaluacionDocenteRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
 
         byte[] excelBytes = crearExcelPrueba();
         EvaluacionDocenteDto.ImportacionExcelResponse resp =
@@ -100,11 +100,14 @@ class EvaluacionDocenteExcelServiceTest {
         assertEquals(new BigDecimal("0.00"), det3.calificacion());
         assertEquals("No evaluado", det3.etiqueta());
 
-        ArgumentCaptor<EvaluacionDocente> captor = ArgumentCaptor.forClass(EvaluacionDocente.class);
-        verify(evaluacionDocenteRepository, times(3)).save(captor.capture());
-        assertEquals(new BigDecimal("4.00"), captor.getAllValues().get(0).getCalificacion());
-        assertEquals(new BigDecimal("0.00"), captor.getAllValues().get(1).getCalificacion());
-        assertEquals(new BigDecimal("0.00"), captor.getAllValues().get(2).getCalificacion());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<EvaluacionDocente>> captor = ArgumentCaptor.forClass(List.class);
+        verify(evaluacionDocenteRepository, times(1)).saveAll(captor.capture());
+        List<EvaluacionDocente> guardadas = captor.getValue();
+        assertEquals(3, guardadas.size());
+        assertEquals(new BigDecimal("4.00"), guardadas.get(0).getCalificacion());
+        assertEquals(new BigDecimal("0.00"), guardadas.get(1).getCalificacion());
+        assertEquals(new BigDecimal("0.00"), guardadas.get(2).getCalificacion());
     }
 
     private byte[] crearExcelPrueba() throws IOException {

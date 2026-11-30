@@ -24,9 +24,9 @@ public class DocenteDto {
 
             @JsonProperty("correo_institucional") @NotBlank(message = "El correo institucional es obligatorio") @Size(max = 150, message = "El correo no puede exceder 150 caracteres") @Email(message = "El correo debe tener un formato válido") @Pattern(regexp = "^[a-zA-Z0-9._%+\\-]+@correounivalle\\.edu\\.co$", message = "El correo debe tener dominio @correounivalle.edu.co") String correoInstitucional,
 
-            @JsonProperty("telefono") @Pattern(regexp = "^\\s*$|^[0-9]{7,10}$", message = "El teléfono solo admite de 7 a 10 dígitos") String telefono,
+            @JsonProperty("telefono") @Pattern(regexp = "^\\s*$|^[0-9]{7,10}$", message = "El teléfono fijo solo admite de 7 a 10 dígitos") String telefono,
 
-            @JsonProperty("celular") @Pattern(regexp = "^\\s*$|^3[0-9]{9}$", message = "El celular debe tener 10 dígitos y empezar por 3") String celular,
+            @JsonProperty("celular") @NotBlank(message = "El celular es obligatorio") @Pattern(regexp = "^3[0-9]{9}$", message = "El celular debe tener 10 dígitos y empezar por 3") String celular,
 
             @JsonProperty("tipo_docente") TipoDocente tipoDocente,
 
@@ -43,7 +43,20 @@ public class DocenteDto {
             @JsonProperty("evaluacion_valor") BigDecimal evaluacionValor,
 
             // Dirección de vivienda: opcional; la edita el docente desde «Mi perfil» y el administrador desde Plantilla.
-            @JsonProperty("direccion") @Size(max = 150, message = "La dirección no puede exceder 150 caracteres") @Pattern(regexp = "^\\s*$|^[\\p{L}\\p{N}\\s#\\-.,°ºª/]+$", message = "La dirección solo admite letras, números y los signos # - . , / °") String direccion) {
+            @JsonProperty("direccion") @Size(max = 150, message = "La dirección no puede exceder 150 caracteres") @Pattern(regexp = "^\\s*$|^[\\p{L}\\p{N}\\s#\\-.,°ºª/]+$", message = "La dirección solo admite letras, números y los signos # - . , / °") String direccion,
+
+            // Escuelas (unidades académicas) a las que pertenece el docente (1 docente puede tener varias).
+            @JsonProperty("codigos_escuelas") java.util.List<String> codigosEscuelas) {
+
+        public CreateRequest(
+                String codigo, String nombres, String apellidos, TipoDocumento tipoDocumento,
+                String numeroDocumento, String correoInstitucional, String telefono, String celular,
+                TipoDocente tipoDocente, CategoriaDocente categoria, Integer idFacultad, String codeProgram,
+                String fotoUrl, String evaluacionPeriodo, BigDecimal evaluacionValor, String direccion) {
+            this(codigo, nombres, apellidos, tipoDocumento, numeroDocumento, correoInstitucional,
+                    telefono, celular, tipoDocente, categoria, idFacultad, codeProgram, fotoUrl, evaluacionPeriodo,
+                    evaluacionValor, direccion, null);
+        }
 
         public CreateRequest(
                 String codigo, String nombres, String apellidos, TipoDocumento tipoDocumento,
@@ -52,7 +65,7 @@ public class DocenteDto {
                 String fotoUrl, String evaluacionPeriodo, BigDecimal evaluacionValor) {
             this(codigo, nombres, apellidos, tipoDocumento, numeroDocumento, correoInstitucional,
                     telefono, celular, tipoDocente, categoria, idFacultad, codeProgram, fotoUrl, evaluacionPeriodo,
-                    evaluacionValor, null);
+                    evaluacionValor, null, null);
         }
 
         public CreateRequest(
@@ -62,7 +75,7 @@ public class DocenteDto {
                 String fotoUrl, String evaluacionPeriodo, BigDecimal evaluacionValor) {
             this(codigo, nombres, apellidos, tipoDocumento, numeroDocumento, correoInstitucional,
                     telefono, null, tipoDocente, categoria, null, codeProgram, fotoUrl, evaluacionPeriodo,
-                    evaluacionValor, null);
+                    evaluacionValor, null, null);
         }
     }
 
@@ -79,9 +92,9 @@ public class DocenteDto {
 
             @JsonProperty("correo_institucional") @Size(max = 50, message = "El correo no puede exceder 50 caracteres") @Email(message = "El correo debe tener un formato válido") @Pattern(regexp = "^[a-zA-Z0-9._%+\\-]+@correounivalle\\.edu\\.co$", message = "El correo debe tener dominio @correounivalle.edu.co") String correoInstitucional,
 
-            @JsonProperty("telefono") @Pattern(regexp = "^\\s*$|^[0-9]{7,10}$", message = "El teléfono solo admite de 7 a 10 dígitos") String telefono,
+            @JsonProperty("telefono") @Pattern(regexp = "^\\s*$|^[0-9]{7,10}$", message = "El teléfono fijo solo admite de 7 a 10 dígitos") String telefono,
 
-            @JsonProperty("celular") @Pattern(regexp = "^\\s*$|^3[0-9]{9}$", message = "El celular debe tener 10 dígitos y empezar por 3") String celular,
+            @JsonProperty("celular") @NotBlank(message = "El celular es obligatorio") @Pattern(regexp = "^3[0-9]{9}$", message = "El celular debe tener 10 dígitos y empezar por 3") String celular,
 
             @JsonProperty("tipo_docente") TipoDocente tipoDocente,
 
@@ -98,7 +111,20 @@ public class DocenteDto {
             @JsonProperty("evaluacion_valor") BigDecimal evaluacionValor,
 
             // Dirección de vivienda: opcional; la edita el docente desde «Mi perfil» y el administrador desde Plantilla.
-            @JsonProperty("direccion") @Size(max = 150, message = "La dirección no puede exceder 150 caracteres") @Pattern(regexp = "^\\s*$|^[\\p{L}\\p{N}\\s#\\-.,°ºª/]+$", message = "La dirección solo admite letras, números y los signos # - . , / °") String direccion) {
+            @JsonProperty("direccion") @Size(max = 150, message = "La dirección no puede exceder 150 caracteres") @Pattern(regexp = "^\\s*$|^[\\p{L}\\p{N}\\s#\\-.,°ºª/]+$", message = "La dirección solo admite letras, números y los signos # - . , / °") String direccion,
+
+            // Escuelas (unidades académicas) a las que pertenece el docente.
+            @JsonProperty("codigos_escuelas") java.util.List<String> codigosEscuelas) {
+
+        public UpdateRequest(
+                String codigo, String nombres, String apellidos, TipoDocumento tipoDocumento,
+                String numeroDocumento, String correoInstitucional, String telefono, String celular,
+                TipoDocente tipoDocente, CategoriaDocente categoria, Integer idFacultad, String codeProgram,
+                String fotoUrl, String evaluacionPeriodo, BigDecimal evaluacionValor, String direccion) {
+            this(codigo, nombres, apellidos, tipoDocumento, numeroDocumento, correoInstitucional,
+                    telefono, celular, tipoDocente, categoria, idFacultad, codeProgram, fotoUrl, evaluacionPeriodo,
+                    evaluacionValor, direccion, null);
+        }
 
         public UpdateRequest(
                 String codigo, String nombres, String apellidos, TipoDocumento tipoDocumento,
@@ -107,7 +133,7 @@ public class DocenteDto {
                 String fotoUrl, String evaluacionPeriodo, BigDecimal evaluacionValor) {
             this(codigo, nombres, apellidos, tipoDocumento, numeroDocumento, correoInstitucional,
                     telefono, celular, tipoDocente, categoria, idFacultad, codeProgram, fotoUrl, evaluacionPeriodo,
-                    evaluacionValor, null);
+                    evaluacionValor, null, null);
         }
 
         public UpdateRequest(
@@ -117,7 +143,7 @@ public class DocenteDto {
                 String fotoUrl, String evaluacionPeriodo, BigDecimal evaluacionValor) {
             this(codigo, nombres, apellidos, tipoDocumento, numeroDocumento, correoInstitucional,
                     telefono, null, tipoDocente, categoria, null, codeProgram, fotoUrl, evaluacionPeriodo,
-                    evaluacionValor, null);
+                    evaluacionValor, null, null);
         }
     }
 
@@ -131,15 +157,16 @@ public class DocenteDto {
             String correoPersonal,
 
             @JsonProperty("telefono")
-            @Pattern(regexp = "^\\s*$|^[0-9]{7,10}$", message = "El teléfono solo admite de 7 a 10 dígitos")
+            @Pattern(regexp = "^\\s*$|^[0-9]{7,10}$", message = "El teléfono fijo solo admite de 7 a 10 dígitos")
             String telefono,
 
             @JsonProperty("id_facultad")
             Integer idFacultad,
 
-            // HU-015: celular colombiano opcional (10 dígitos empezando por 3), distinto del teléfono.
+            // HU-015: celular colombiano obligatorio (10 dígitos empezando por 3), distinto del teléfono fijo.
             @JsonProperty("celular")
-            @Pattern(regexp = "^\\s*$|^3[0-9]{9}$", message = "El celular debe tener 10 dígitos y empezar por 3")
+            @NotBlank(message = "El celular es obligatorio")
+            @Pattern(regexp = "^3[0-9]{9}$", message = "El celular debe tener 10 dígitos y empezar por 3")
             String celular,
 
             // Dirección de vivienda (opcional): null o vacío deja el campo sin valor.
@@ -172,6 +199,14 @@ public class DocenteDto {
     public record EscuelaItem(
             @JsonProperty("codigo") String codigo,
             @JsonProperty("nombre") String nombre) {
+    }
+
+    public record ImportacionCsvResponse(
+            @JsonProperty("total_procesados") int totalProcesados,
+            @JsonProperty("creados") int creados,
+            @JsonProperty("actualizados") int actualizados,
+            @JsonProperty("omitidos") int omitidos,
+            @JsonProperty("errores") java.util.List<String> errores) {
     }
 
     public record Response(

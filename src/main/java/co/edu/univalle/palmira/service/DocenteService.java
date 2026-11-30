@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -112,6 +113,7 @@ public class DocenteService {
         }
 
         Facultad facultad = req.idFacultad() != null ? buscarFacultad(req.idFacultad()) : null;
+        Set<Escuela> escuelas = resolverEscuelas(req.codigosEscuelas());
 
         Docente docente = Docente.builder()
                 .codigo(codigo)
@@ -126,6 +128,7 @@ public class DocenteService {
                 .tipoDocente(req.tipoDocente())
                 .categoria(req.categoria())
                 .facultad(facultad)
+                .escuelas(escuelas)
                 .build();
 
         Docente guardado = docenteRepository.save(docente);
@@ -191,10 +194,221 @@ public class DocenteService {
         if (req.idFacultad() != null) {
             docente.setFacultad(buscarFacultad(req.idFacultad()));
         }
+        if (req.codigosEscuelas() != null && escuelaRepository != null) {
+            docente.setEscuelas(resolverEscuelas(req.codigosEscuelas()));
+        }
 
         Docente guardado = docenteRepository.save(docente);
         sincronizarUsuario(correoAnterior, guardado);
         return toResponse(guardado);
+    }
+
+    private Set<Escuela> resolverEscuelas(List<String> codigos) {
+        Set<Escuela> resultado = new LinkedHashSet<>();
+        if (codigos == null || escuelaRepository == null) {
+            return resultado;
+        }
+        List<String> limpios = codigos.stream()
+                .filter(raw -> raw != null && !raw.isBlank())
+                .map(raw -> raw.trim().toUpperCase())
+                .distinct()
+                .toList();
+        if (limpios.isEmpty()) {
+            return resultado;
+        }
+        Map<String, Escuela> encontradas = new HashMap<>();
+        for (Escuela esc : escuelaRepository.findAllById(limpios)) {
+            encontradas.put(esc.getCodigo().toUpperCase(), esc);
+        }
+        for (String cod : limpios) {
+            Escuela esc = encontradas.get(cod);
+            if (esc == null) {
+                throw new BadRequestException("La escuela no existe: " + cod);
+            }
+            resultado.add(esc);
+        }
+        return resultado;
+    }
+
+    // ---------------------------------------------------------------
+    // Importación masiva de plantilla docente desde CSV (crea/actualiza docente y su usuario)
+    // ---------------------------------------------------------------
+    @Transactional
+    public DocenteDto.ImportacionCsvResponse importarCsv(org.springframework.web.multipart.MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new BadRequestException("Debe adjuntar un archivo CSV con la plantilla de docentes");
+        }
+        List<String> lineas;
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(
+                new java.io.InputStreamReader(file.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+            lineas = reader.lines().toList();
+        } catch (java.io.IOException e) {
+            throw new BadRequestException("No se pudo leer el archivo CSV: " + e.getMessage());
+        }
+
+        if (lineas.isEmpty()) {
+            throw new BadRequestException("El archivo CSV está vacío");
+        }
+
+        String headerLine = lineas.get(0);
+        if (headerLine.startsWith("\uFEFF")) {
+            headerLine = headerLine.substring(1);
+        }
+        char delim = headerLine.contains(";") && !headerLine.contains(",") ? ';' : ',';
+        List<String> headers = parseCsvLine(headerLine, delim).stream()
+                .map(h -> h.trim().toLowerCase(java.util.Locale.ROOT).replace(' ', '_'))
+                .toList();
+
+        Map<String, Integer> colIdx = new HashMap<>();
+        for (int i = 0; i < headers.size(); i++) {
+            colIdx.put(headers.get(i), i);
+        }
+
+        if (!colIdx.containsKey("nombres") || !colIdx.containsKey("apellidos")
+                || !colIdx.containsKey("numero_documento") || !colIdx.containsKey("correo_institucional")) {
+            throw new BadRequestException(
+                    "El CSV debe incluir las columnas: nombres, apellidos, numero_documento, correo_institucional");
+        }
+
+        // Precargar docentes existentes en memoria para evitar N+1
+        List<Docente> existentes = docenteRepository.findAll();
+        Map<String, Docente> porDocumento = new HashMap<>();
+        Map<String, Docente> porCorreo = new HashMap<>();
+        for (Docente d : existentes) {
+            if (d.getNumeroDocumento() != null) porDocumento.put(d.getNumeroDocumento().trim(), d);
+            if (d.getCorreoInstitucional() != null) porCorreo.put(d.getCorreoInstitucional().trim().toLowerCase(java.util.Locale.ROOT), d);
+        }
+
+        int totalProcesados = 0;
+        int creados = 0;
+        int actualizados = 0;
+        int omitidos = 0;
+        List<String> errores = new java.util.ArrayList<>();
+
+        for (int i = 1; i < lineas.size(); i++) {
+            String rawLine = lineas.get(i);
+            if (rawLine == null || rawLine.isBlank()) continue;
+            totalProcesados++;
+            int filaNum = i + 1;
+
+            try {
+                List<String> cols = parseCsvLine(rawLine, delim);
+                String nombres = csvVal(cols, colIdx, "nombres");
+                String apellidos = csvVal(cols, colIdx, "apellidos");
+                String numDoc = csvVal(cols, colIdx, "numero_documento").replaceAll("\\D+", "");
+                String correo = csvVal(cols, colIdx, "correo_institucional").toLowerCase(java.util.Locale.ROOT);
+                String tipoDocRaw = csvVal(cols, colIdx, "tipo_documento").toUpperCase(java.util.Locale.ROOT);
+                String tipoDocenteRaw = csvVal(cols, colIdx, "tipo_docente");
+                String categoriaRaw = csvVal(cols, colIdx, "categoria");
+                String telefono = normalizarOpcional(csvVal(cols, colIdx, "telefono"));
+                String celular = normalizarOpcional(csvVal(cols, colIdx, "celular"));
+                String direccion = normalizarOpcional(csvVal(cols, colIdx, "direccion"));
+
+                if (nombres.isBlank() || apellidos.isBlank() || numDoc.isBlank() || correo.isBlank()) {
+                    omitidos++;
+                    errores.add("Fila " + filaNum + ": faltan datos obligatorios (nombres, apellidos, documento o correo)");
+                    continue;
+                }
+
+                co.edu.univalle.palmira.model.enums.TipoDocumento tipoDocumento = co.edu.univalle.palmira.model.enums.TipoDocumento.CC;
+                if (!tipoDocRaw.isBlank()) {
+                    try {
+                        tipoDocumento = co.edu.univalle.palmira.model.enums.TipoDocumento.valueOf(tipoDocRaw);
+                    } catch (IllegalArgumentException ignored) {
+                        tipoDocumento = co.edu.univalle.palmira.model.enums.TipoDocumento.CC;
+                    }
+                }
+
+                co.edu.univalle.palmira.model.enums.TipoDocente tipoDocente = null;
+                if (!tipoDocenteRaw.isBlank()) {
+                    tipoDocente = co.edu.univalle.palmira.model.enums.TipoDocente.fromValue(tipoDocenteRaw);
+                }
+
+                co.edu.univalle.palmira.model.enums.CategoriaDocente categoria = null;
+                if (!categoriaRaw.isBlank()) {
+                    categoria = co.edu.univalle.palmira.model.enums.CategoriaDocente.fromValue(categoriaRaw);
+                }
+
+                Docente existente = porDocumento.get(numDoc);
+                if (existente == null) {
+                    existente = porCorreo.get(correo);
+                }
+
+                if (existente != null) {
+                    String correoAnterior = existente.getCorreoInstitucional();
+                    existente.setNombres(nombres);
+                    existente.setApellidos(apellidos);
+                    existente.setTipoDocumento(tipoDocumento);
+                    if (tipoDocente != null) existente.setTipoDocente(tipoDocente);
+                    if (categoria != null) existente.setCategoria(categoria);
+                    if (telefono != null) existente.setTelefono(telefono);
+                    if (celular != null) existente.setCelular(celular);
+                    if (direccion != null) existente.setDireccion(direccion);
+                    if (!correo.equalsIgnoreCase(correoAnterior) && !porCorreo.containsKey(correo)) {
+                        existente.setCorreoInstitucional(correo);
+                    }
+                    Docente guardado = docenteRepository.save(existente);
+                    porDocumento.put(guardado.getNumeroDocumento(), guardado);
+                    porCorreo.put(guardado.getCorreoInstitucional().toLowerCase(java.util.Locale.ROOT), guardado);
+                    sincronizarUsuario(correoAnterior, guardado);
+                    actualizados++;
+                } else {
+                    Docente nuevo = Docente.builder()
+                            .nombres(nombres)
+                            .apellidos(apellidos)
+                            .tipoDocumento(tipoDocumento)
+                            .numeroDocumento(numDoc)
+                            .correoInstitucional(correo)
+                            .telefono(telefono)
+                            .celular(celular)
+                            .direccion(direccion)
+                            .tipoDocente(tipoDocente)
+                            .categoria(categoria)
+                            .estado(true)
+                            .build();
+                    Docente guardado = docenteRepository.save(nuevo);
+                    porDocumento.put(guardado.getNumeroDocumento(), guardado);
+                    porCorreo.put(guardado.getCorreoInstitucional().toLowerCase(java.util.Locale.ROOT), guardado);
+                    sincronizarUsuario(null, guardado);
+                    creados++;
+                }
+            } catch (Exception ex) {
+                omitidos++;
+                errores.add("Fila " + filaNum + ": " + ex.getMessage());
+            }
+        }
+
+        return new DocenteDto.ImportacionCsvResponse(totalProcesados, creados, actualizados, omitidos, errores);
+    }
+
+    private static String csvVal(List<String> cols, Map<String, Integer> colIdx, String key) {
+        Integer idx = colIdx.get(key);
+        if (idx == null || idx < 0 || idx >= cols.size()) return "";
+        return cols.get(idx).trim();
+    }
+
+    private static List<String> parseCsvLine(String line, char delim) {
+        List<String> result = new java.util.ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean inQuotes = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == '"') {
+                if (inQuotes && i + 1 < line.length() && line.charAt(i + 1) == '"') {
+                    current.append('"');
+                    i++;
+                } else {
+                    inQuotes = !inQuotes;
+                }
+            } else if (c == delim && !inQuotes) {
+                result.add(current.toString());
+                current.setLength(0);
+            } else {
+                current.append(c);
+            }
+        }
+        result.add(current.toString());
+        return result;
     }
 
     // ---------------------------------------------------------------

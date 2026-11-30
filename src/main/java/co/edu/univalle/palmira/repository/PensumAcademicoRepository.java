@@ -16,19 +16,23 @@ import java.util.List;
 public interface PensumAcademicoRepository extends JpaRepository<PensumAcademico, PensumId> {
 
     @Query("SELECT p FROM PensumAcademico p " +
-            "JOIN FETCH p.asignatura " +
+            "JOIN FETCH p.asignatura a " +
+            "LEFT JOIN FETCH a.escuela e " +
+            "LEFT JOIN FETCH e.facultad " +
             "JOIN FETCH p.programa " +
             "WHERE p.id.codeProgram = :codeProgram AND p.vigente = true " +
-            "ORDER BY p.semestre ASC, p.asignatura.nameCourse ASC")
+            "ORDER BY p.semestre ASC, a.nameCourse ASC")
     List<PensumAcademico> findByCodeProgramWithDetails(@Param("codeProgram") String codeProgram);
 
     // Pensum completo en UNA sola consulta (evita el N+1 de findAll() con
     // relaciones LAZY)
     @Query("SELECT p FROM PensumAcademico p " +
-            "JOIN FETCH p.asignatura " +
+            "JOIN FETCH p.asignatura a " +
+            "LEFT JOIN FETCH a.escuela e " +
+            "LEFT JOIN FETCH e.facultad " +
             "JOIN FETCH p.programa " +
             "WHERE p.vigente = true " +
-            "ORDER BY p.id.codeProgram ASC, p.semestre ASC, p.asignatura.nameCourse ASC")
+            "ORDER BY p.id.codeProgram ASC, p.semestre ASC, a.nameCourse ASC")
     List<PensumAcademico> findAllWithAsignatura();
 
     // Conteo de materias por programa en UNA sola consulta: filas [code_program,
@@ -47,7 +51,7 @@ public interface PensumAcademicoRepository extends JpaRepository<PensumAcademico
 
     List<PensumAcademico> findByIdCodeProgramAndVigenteFalseOrderByFechaDesactivacionDesc(String codeProgram);
 
-    @Query("SELECT p FROM PensumAcademico p JOIN FETCH p.asignatura JOIN FETCH p.programa WHERE p.id.codeProgram = :codeProgram AND p.id.version = :version ORDER BY p.semestre ASC, p.asignatura.nameCourse ASC")
+    @Query("SELECT p FROM PensumAcademico p JOIN FETCH p.asignatura a LEFT JOIN FETCH a.escuela e LEFT JOIN FETCH e.facultad JOIN FETCH p.programa WHERE p.id.codeProgram = :codeProgram AND p.id.version = :version ORDER BY p.semestre ASC, a.nameCourse ASC")
     List<PensumAcademico> findByIdCodeProgramAndIdVersion(@Param("codeProgram") String codeProgram,
                                                           @Param("version") Integer version);
 
@@ -75,6 +79,9 @@ public interface PensumAcademicoRepository extends JpaRepository<PensumAcademico
     List<PensumAcademico> findActiveByCodeProgramAndSemestre(
             @Param("codeProgram") String codeProgram,
             @Param("semestre") Integer semestre);
+
+    @Query("SELECT p FROM PensumAcademico p JOIN FETCH p.asignatura a LEFT JOIN FETCH a.escuela e LEFT JOIN FETCH e.facultad WHERE p.id.codeProgram IN :codePrograms AND p.activo = true")
+    List<PensumAcademico> findActiveByCodeProgramIn(@Param("codePrograms") Collection<String> codePrograms);
 
     /**
      * Obtiene la resolución más reciente (vigente) del pensum de un programa.

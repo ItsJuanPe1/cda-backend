@@ -35,7 +35,7 @@ class DocenteDireccionValidationTest {
     }
 
     private Set<String> mensajes(String direccion) {
-        return validator.validate(new DocenteDto.ContactoRequest(null, null, null, null, direccion)).stream()
+        return validator.validate(new DocenteDto.ContactoRequest(null, null, null, "3001234567", direccion)).stream()
                 .map(ConstraintViolation::getMessage)
                 .collect(Collectors.toSet());
     }
@@ -63,9 +63,9 @@ class DocenteDireccionValidationTest {
 
     @Test
     void elAdministradorTambienLaValida_alEditarElDocente() {
-        DocenteDto.UpdateRequest ok = new DocenteDto.UpdateRequest(null, null, null, null, null, null, null, null,
+        DocenteDto.UpdateRequest ok = new DocenteDto.UpdateRequest(null, null, null, null, null, null, null, "3001234567",
                 null, null, null, null, null, null, null, "Calle 5 # 12-34");
-        DocenteDto.UpdateRequest mala = new DocenteDto.UpdateRequest(null, null, null, null, null, null, null, null,
+        DocenteDto.UpdateRequest mala = new DocenteDto.UpdateRequest(null, null, null, null, null, null, null, "3001234567",
                 null, null, null, null, null, null, null, "Calle <5>");
         assertTrue(validator.validate(ok).isEmpty());
         assertEquals(1, validator.validate(mala).size());

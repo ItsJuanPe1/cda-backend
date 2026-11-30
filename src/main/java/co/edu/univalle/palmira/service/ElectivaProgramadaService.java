@@ -464,11 +464,16 @@ public class ElectivaProgramadaService {
                 programadaPor.putIfAbsent(c.getAsignatura().getCodeCourse().toUpperCase(), nombreProg);
             }
         }
-        return asignaturaRepository.findAll().stream()
-                .filter(a -> Boolean.TRUE.equals(a.getActivo()) && Boolean.TRUE.equals(a.getIsElective())
-                        && Boolean.TRUE.equals(a.getEsComplementaria()))
-                .sorted(Comparator.comparing(Asignatura::getNameCourse,
-                        Comparator.nullsLast(String::compareToIgnoreCase)))
+        List<Asignatura> complementarias = asignaturaRepository.findActiveComplementarias();
+        if (complementarias == null || complementarias.isEmpty()) {
+            complementarias = asignaturaRepository.findAll().stream()
+                    .filter(a -> Boolean.TRUE.equals(a.getActivo()) && Boolean.TRUE.equals(a.getIsElective())
+                            && Boolean.TRUE.equals(a.getEsComplementaria()))
+                    .sorted(Comparator.comparing(Asignatura::getNameCourse,
+                            Comparator.nullsLast(String::compareToIgnoreCase)))
+                    .toList();
+        }
+        return complementarias.stream()
                 .map(a -> new ElectivaProgramadaDto.AsignaturaItem(a.getCodeCourse(), a.getNameCourse(),
                         a.getCredits(), programadaPor.get(a.getCodeCourse().toUpperCase())))
                 .toList();

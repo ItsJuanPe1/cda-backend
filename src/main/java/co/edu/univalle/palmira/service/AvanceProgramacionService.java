@@ -82,7 +82,7 @@ public class AvanceProgramacionService {
                 periodo.getPlazoCoordinadorInicio(),
                 periodo.getPlazoCoordinadorFin(),
                 abierta(periodo.getPlazoDocenteInicio(), periodo.getPlazoDocenteFin(), ahora),
-                abierta(periodo.getPlazoCoordinadorInicio(), periodo.getPlazoCoordinadorFin(), ahora));
+                ProgramacionService.plazoCoordinadorAbierto(periodo));
 
         return new AvanceProgramacionDto.Resumen(
                 new AvanceProgramacionDto.Periodo(

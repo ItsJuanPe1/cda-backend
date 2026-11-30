@@ -46,6 +46,14 @@ public class DocenteController {
         this.evaluacionDocenteExcelService = evaluacionDocenteExcelService;
     }
 
+    @PostMapping(value = "/importar-csv", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
+    @Operation(summary = "Importar masivamente docentes desde un archivo CSV y sincronizar sus cuentas de usuario")
+    public ResponseEntity<DocenteDto.ImportacionCsvResponse> importarCsv(
+            @RequestParam("file") MultipartFile file) {
+        return ResponseEntity.ok(docenteService.importarCsv(file));
+    }
+
     /**
      * Lista todos los docentes registrados para la vista de plantilla general.
      *
@@ -89,6 +97,15 @@ public class DocenteController {
             @RequestParam("periodoId") Long periodoId,
             @RequestParam("file") MultipartFile file) {
         return ResponseEntity.ok(evaluacionDocenteExcelService.importar(periodoId, file));
+    }
+
+    @DeleteMapping("/evaluaciones")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
+    @Operation(summary = "Deshacer / eliminar las calificaciones docentes de un período")
+    public ResponseEntity<java.util.Map<String, Object>> eliminarEvaluacionesDePeriodo(
+            @RequestParam("periodoId") Long periodoId) {
+        long eliminados = evaluacionDocenteExcelService.eliminarEvaluacionesDePeriodo(periodoId);
+        return ResponseEntity.ok(java.util.Map.of("eliminados", eliminados));
     }
 
     /**

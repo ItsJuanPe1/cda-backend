@@ -50,4 +50,14 @@ public interface EvaluacionDocenteRepository extends JpaRepository<EvaluacionDoc
 
     Optional<EvaluacionDocente> findByDocenteIdAndAsignaturaCodeCourseAndPeriodoId(
             Long docenteId, String codeCourse, Long periodoId);
+
+    @Query("""
+            SELECT e FROM EvaluacionDocente e
+            JOIN FETCH e.docente
+            JOIN FETCH e.asignatura
+            WHERE e.periodo.id = :periodoId
+            """)
+    List<EvaluacionDocente> findAllByPeriodoId(@Param("periodoId") Long periodoId);
+
+    long deleteByPeriodoId(Long periodoId);
 }
