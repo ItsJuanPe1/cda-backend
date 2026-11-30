@@ -169,6 +169,27 @@ public class GoogleAuthService {
         return new IngresoRechazadoException(status, mensaje, motivo, correo);
     }
 
+    private volatile GoogleIdTokenVerifier cachedVerifier;
+
+    private GoogleIdTokenVerifier obtenerVerificador() {
+        if (this.tokenVerifier != null) {
+            return this.tokenVerifier;
+        }
+        GoogleIdTokenVerifier actual = this.cachedVerifier;
+        if (actual == null) {
+            synchronized (this) {
+                actual = this.cachedVerifier;
+                if (actual == null) {
+                    actual = new GoogleIdTokenVerifier.Builder(new NetHttpTransport(), GsonFactory.getDefaultInstance())
+                            .setAudience(List.of(googleClientId))
+                            .build();
+                    this.cachedVerifier = actual;
+                }
+            }
+        }
+        return actual;
+    }
+
     private LoginResponse autenticar(String credential, Integer rolEsperado) {
         if (credential == null || credential.isBlank()) {
             throw rechazo(HttpStatus.UNAUTHORIZED, AuthConstants.ERROR_LOGIN_FALLIDO,
@@ -474,8 +495,8 @@ public class GoogleAuthService {
                     MotivoRechazoIngreso.PERFIL_DESACTIVADO, docente.getCorreoInstitucional());
         }
 
-        String codeProgram = docente.getPrograma() != null ? docente.getPrograma().getCodeProgram() : null;
-        String nombrePrograma = docente.getPrograma() != null ? docente.getPrograma().getNameProgram() : null;
+        String codeProgram = null;
+        String nombrePrograma = null;
 
         Instant now = Instant.now();
         Instant expiresAt = now.plus(expirationMinutes, ChronoUnit.MINUTES);
@@ -492,10 +513,6 @@ public class GoogleAuthService {
                 .claim("apellido", docente.getApellidos())
                 .claim("rol", AuthConstants.ROL_DOCENTE)
                 .claim("authorities", authorities);
-
-        if (codeProgram != null) {
-            claimsBuilder.claim("codeProgram", codeProgram);
-        }
 
         String token = jwtEncoder.encode(JwtEncoderParameters.from(
                 JwsHeader.with(MacAlgorithm.HS256).build(), claimsBuilder.build())).getTokenValue();

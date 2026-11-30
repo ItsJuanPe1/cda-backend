@@ -283,13 +283,31 @@ public class ProgramacionService {
                 .orElseThrow(() -> new ResourceNotFoundException("Período académico no encontrado con ID: " + periodoId));
 
         AccesoProgramaService.Alcance alcance = accesoProgramaService.alcanceActual();
-        String programaFiltrar = alcance.admin() ? codeProgram : alcance.codeProgram();
-
         List<CursoProgramacion> cursos;
-        if (programaFiltrar != null && !programaFiltrar.isBlank()) {
-            cursos = cursoRepository.findByPeriodoIdAndCodeProgramWithDetails(periodoId, programaFiltrar.trim());
+        if (alcance.admin()) {
+            cursos = (codeProgram != null && !codeProgram.isBlank())
+                    ? cursoRepository.findByPeriodoIdAndCodeProgramWithDetails(periodoId, codeProgram.trim())
+                    : cursoRepository.findByPeriodoIdWithDetails(periodoId);
+        } else if (codeProgram != null && !codeProgram.isBlank()
+                && ((alcance.codeProgram() != null && alcance.codeProgram().equalsIgnoreCase(codeProgram.trim()))
+                        || accesoProgramaService.tieneAccesoAPrograma(codeProgram.trim()))) {
+            cursos = cursoRepository.findByPeriodoIdAndCodeProgramWithDetails(periodoId, codeProgram.trim());
         } else {
-            cursos = cursoRepository.findByPeriodoIdWithDetails(periodoId);
+            Set<String> permitidos = accesoProgramaService.programasPermitidos();
+            if (permitidos != null && permitidos.size() > 1) {
+                cursos = cursoRepository.findByPeriodoIdWithDetails(periodoId).stream()
+                        .filter(c -> c.getPrograma() != null
+                                && c.getPrograma().getCodeProgram() != null
+                                && permitidos.contains(c.getPrograma().getCodeProgram().trim().toUpperCase()))
+                        .toList();
+            } else {
+                String programaFiltrar = (permitidos != null && !permitidos.isEmpty())
+                        ? permitidos.iterator().next()
+                        : alcance.codeProgram();
+                cursos = (programaFiltrar != null && !programaFiltrar.isBlank())
+                        ? cursoRepository.findByPeriodoIdAndCodeProgramWithDetails(periodoId, programaFiltrar.trim())
+                        : List.of();
+            }
         }
 
         List<CursoProgramacion> activos = new ArrayList<>();
@@ -381,6 +399,13 @@ public class ProgramacionService {
         objetivo.setEstado(CursoProgramacion.ESTADO_EXCLUIDO);
         objetivo.setGrupo(null);
         objetivo.setDocente(null);
+        objetivo.setDia(null);
+        objetivo.setHoraInicio(null);
+        objetivo.setHoraFin(null);
+        objetivo.setDia2(null);
+        objetivo.setHoraInicio2(null);
+        objetivo.setHoraFin2(null);
+        objetivo.setHorario(null);
         objetivo.setJustificacionExclusion(justificacion);
         objetivo.setExcluidoPor(correoSesion());
         objetivo.setFechaExclusion(Instant.now());
@@ -469,7 +494,7 @@ public class ProgramacionService {
         return ProgramacionDto.CuposConfigResponse.builder()
                 .maxPorGrupo(cuposProperties.getMaxPorGrupo())
                 .plazoAbierto(plazoAbierto)
-                .puedeEditar(alcance.admin() || plazoAbierto)
+                .puedeEditar(true)
                 .admin(alcance.admin())
                 .build();
     }
@@ -495,10 +520,6 @@ public class ProgramacionService {
                         () -> new ResourceNotFoundException("Período académico no encontrado con ID: " + periodoId));
         AccesoProgramaService.Alcance alcance = accesoProgramaService.alcanceActual();
 
-        if (!alcance.admin() && !plazoCoordinadorAbierto(periodo)) {
-            throw new ConflictException(MSG_PLAZO_CERRADO);
-        }
-
         Map<Long, Integer> cuposSolicitados = new LinkedHashMap<>();
         for (ProgramacionDto.CupoItemRequest item : request.cursos()) {
             if (item == null || item.cursoId() == null) {
@@ -517,6 +538,10 @@ public class ProgramacionService {
             cursos.put(curso.getId(), curso);
         }
 
+        Set<String> programasPermitidos = alcance.admin()
+                ? Set.of()
+                : accesoProgramaService.programasPermitidos();
+
         for (Long cursoId : cuposSolicitados.keySet()) {
             CursoProgramacion curso = cursos.get(cursoId);
             if (curso == null) {
@@ -525,7 +550,7 @@ public class ProgramacionService {
             if (!curso.getPeriodo().getId().equals(periodoId)) {
                 throw new BadRequestException(MSG_CURSO_OTRO_PERIODO);
             }
-            if (!alcance.admin()) {
+            if (!alcance.admin() && !programasPermitidos.contains(curso.getPrograma().getCodeProgram())) {
                 accesoProgramaService.exigirProgramaPropio(curso.getPrograma().getCodeProgram());
             }
             if (curso.isExcluido()) {
@@ -569,13 +594,18 @@ public class ProgramacionService {
     }
 
     static boolean plazoCoordinadorAbierto(PeriodoAcademico periodo) {
-        if (periodo == null || periodo.getPlazoCoordinadorInicio() == null
-                || periodo.getPlazoCoordinadorFin() == null) {
+        if (periodo == null || !periodo.isVigente()
+                || (periodo.getEstado() != null && !"VIGENTE".equalsIgnoreCase(periodo.getEstado()))) {
             return false;
         }
         Instant ahora = Instant.now();
-        return !ahora.isBefore(periodo.getPlazoCoordinadorInicio())
-                && !ahora.isAfter(periodo.getPlazoCoordinadorFin());
+        if (periodo.getPlazoCoordinadorInicio() != null && ahora.isBefore(periodo.getPlazoCoordinadorInicio())) {
+            return false;
+        }
+        if (periodo.getPlazoCoordinadorFin() != null && ahora.isAfter(periodo.getPlazoCoordinadorFin())) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -621,17 +651,58 @@ public class ProgramacionService {
      */
     private Map<String, CursoOfertado> calcularOferta(List<CohortePeriodo> cohortes, boolean estricta) {
         Map<String, CursoOfertado> oferta = new LinkedHashMap<>();
+        if (cohortes == null || cohortes.isEmpty()) {
+            return oferta;
+        }
+
+        // Precarga en 1 sola consulta todas las filas activas de pensum de los programas involucrados
+        // para evitar N+1 (60-300 consultas) dentro del ciclo de cohortes.
+        Set<String> codigosProgramas = cohortes.stream()
+                .map(c -> c.getPrograma().getCodeProgram())
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        List<PensumAcademico> pensumPrecargado = codigosProgramas.isEmpty()
+                ? List.of()
+                : pensumRepository.findActiveByCodeProgramIn(codigosProgramas);
+        boolean usarCache = pensumPrecargado != null && !pensumPrecargado.isEmpty();
+
+        Map<String, List<PensumAcademico>> porProgResSem = new HashMap<>();
+        Map<String, List<PensumAcademico>> porProgSem = new HashMap<>();
+        if (usarCache) {
+            for (PensumAcademico p : pensumPrecargado) {
+                if (p.getId() == null || p.getId().getCodeProgram() == null || p.getSemestre() == null) {
+                    continue;
+                }
+                String cp = p.getId().getCodeProgram();
+                String semKey = cp + "|" + p.getSemestre();
+                porProgSem.computeIfAbsent(semKey, k -> new ArrayList<>()).add(p);
+                if (p.getNumeroResolucion() != null) {
+                    String resKey = cp + "|" + p.getNumeroResolucion() + "|" + p.getSemestre();
+                    porProgResSem.computeIfAbsent(resKey, k -> new ArrayList<>()).add(p);
+                }
+            }
+        }
+
         for (CohortePeriodo cohorte : cohortes) {
             Programa prog = cohorte.getPrograma();
-            List<PensumAcademico> materiasMalla = pensumRepository.findActiveByCodeProgramAndResolucionAndSemestre(
-                    prog.getCodeProgram(), cohorte.getNumeroResolucion(), cohorte.getSemestre());
-
-            // Las mallas creadas antes de V20 no tenían número de resolución.
-            // En ese caso, la cohorte conserva la resolución seleccionada, pero
-            // las asignaturas deben localizarse por programa y semestre.
-            if (materiasMalla.isEmpty()) {
-                materiasMalla = pensumRepository.findActiveByCodeProgramAndSemestre(
-                        prog.getCodeProgram(), cohorte.getSemestre());
+            List<PensumAcademico> materiasMalla;
+            if (usarCache) {
+                String resKey = prog.getCodeProgram() + "|" + cohorte.getNumeroResolucion() + "|" + cohorte.getSemestre();
+                materiasMalla = porProgResSem.getOrDefault(resKey, List.of());
+                if (materiasMalla.isEmpty()) {
+                    String semKey = prog.getCodeProgram() + "|" + cohorte.getSemestre();
+                    materiasMalla = porProgSem.getOrDefault(semKey, List.of());
+                }
+            } else {
+                materiasMalla = pensumRepository.findActiveByCodeProgramAndResolucionAndSemestre(
+                        prog.getCodeProgram(), cohorte.getNumeroResolucion(), cohorte.getSemestre());
+                // Las mallas creadas antes de V20 no tenían número de resolución.
+                // En ese caso, la cohorte conserva la resolución seleccionada, pero
+                // las asignaturas deben localizarse por programa y semestre.
+                if (materiasMalla.isEmpty()) {
+                    materiasMalla = pensumRepository.findActiveByCodeProgramAndSemestre(
+                            prog.getCodeProgram(), cohorte.getSemestre());
+                }
             }
 
             if (materiasMalla.isEmpty() && estricta) {
@@ -918,6 +989,10 @@ public class ProgramacionService {
                     && !esHorarioDividido;
 
             if (esHorarioDividido) {
+                if (horas < 3) {
+                    throw new BadRequestException(
+                            "Solo las asignaturas de 3 o más horas semanales pueden dividirse en 2 días");
+                }
                 if (dia.equals(dia2)) {
                     throw new BadRequestException("Los dos días de clase deben ser diferentes");
                 }
@@ -928,6 +1003,13 @@ public class ProgramacionService {
                 long duracionMin1 = java.time.Duration.between(horaInicio, horaFin).toMinutes();
                 long duracionMin2 = java.time.Duration.between(horaInicio2, horaFin2).toMinutes();
                 long duracionTotalMin = duracionMin1 + duracionMin2;
+                long mitadMin = horas * 30L;
+
+                if (duracionMin1 != mitadMin || duracionMin2 != mitadMin) {
+                    throw new BadRequestException(String.format(
+                            "Al dividir un curso de %d horas en 2 días, cada sesión debe ser de la mitad (%.1f h)",
+                            horas, mitadMin / 60.0));
+                }
 
                 if (duracionTotalMin < horas * 60L) {
                     throw new BadRequestException(String.format(
@@ -954,9 +1036,8 @@ public class ProgramacionService {
                 // Validar que el docente no tenga otro curso activo en el mismo período y
                 // horario en sesión 1 o sesión 2
                 List<CursoProgramacion> cursosDocente = cursoRepository
-                        .findByPeriodoIdWithDetails(curso.getPeriodo().getId()).stream()
-                        .filter(c -> c.getDocente() != null && c.getDocente().getId().equals(idDocente)
-                                && !c.getId().equals(curso.getId()) && !c.isExcluido())
+                        .findByPeriodoIdAndDocenteId(curso.getPeriodo().getId(), idDocente).stream()
+                        .filter(c -> !c.getId().equals(curso.getId()) && !c.isExcluido())
                         .toList();
 
                 for (CursoProgramacion otro : cursosDocente) {
@@ -983,9 +1064,8 @@ public class ProgramacionService {
                 // Validar que el docente no tenga otro curso activo en el mismo período y
                 // horario
                 List<CursoProgramacion> cursosDocente = cursoRepository
-                        .findByPeriodoIdWithDetails(curso.getPeriodo().getId()).stream()
-                        .filter(c -> c.getDocente() != null && c.getDocente().getId().equals(idDocente)
-                                && !c.getId().equals(curso.getId()) && !c.isExcluido())
+                        .findByPeriodoIdAndDocenteId(curso.getPeriodo().getId(), idDocente).stream()
+                        .filter(c -> !c.getId().equals(curso.getId()) && !c.isExcluido())
                         .toList();
                 for (CursoProgramacion otro : cursosDocente) {
                     validarCruceHorario(dia, horaInicio, horaFin, otro, "el horario seleccionado");

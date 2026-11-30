@@ -79,9 +79,10 @@ public class DocenteAsignaturaService {
         String curso = normalizarCodigo(codeCourse);
         String escuela = normalizarCodigo(codigoEscuela);
         Map<String, String> mapaEscuelas = construirMapaEscuelas();
+        Map<ClaveDocenteAsignatura, EvaluacionDocente> mapaEvaluaciones = construirMapaEvaluaciones();
         return asociacionRepository.buscar(docenteId, curso, idFacultad, escuela, activo)
                 .stream()
-                .map(da -> toResponse(da, mapaEscuelas))
+                .map(da -> toResponse(da, mapaEscuelas, mapaEvaluaciones))
                 .toList();
     }
 
@@ -419,13 +420,7 @@ public class DocenteAsignaturaService {
     }
 
     private Facultad resolverFacultadOpcional(Docente docente, Map<Integer, Facultad> facultades) {
-        if (docente.getFacultad() != null) {
-            return docente.getFacultad();
-        }
-        if (docente.getPrograma() != null) {
-            return buscarFacultad(docente.getPrograma().getIdFacultadPrograma(), facultades);
-        }
-        return null;
+        return docente.getFacultad();
     }
 
     private Facultad buscarFacultad(Integer idFacultad, Map<Integer, Facultad> facultades) {
@@ -464,10 +459,6 @@ public class DocenteAsignaturaService {
     private Facultad resolverFacultad(Docente docente) {
         if (docente.getFacultad() != null) {
             return docente.getFacultad();
-        }
-        if (docente.getPrograma() != null && docente.getPrograma().getIdFacultadPrograma() != null) {
-            return facultadRepository.findById(docente.getPrograma().getIdFacultadPrograma())
-                    .orElseThrow(() -> new BadRequestException(MSG_SIN_FACULTAD));
         }
         throw new BadRequestException(MSG_SIN_FACULTAD);
     }
@@ -529,11 +520,62 @@ public class DocenteAsignaturaService {
         return clean.length() >= 3 ? clean.substring(0, 3) : null;
     }
 
+    private Map<ClaveDocenteAsignatura, EvaluacionDocente> construirMapaEvaluaciones() {
+        Map<ClaveDocenteAsignatura, EvaluacionDocente> mapa = new HashMap<>();
+        if (evaluacionDocenteRepository == null) {
+            return mapa;
+        }
+        List<EvaluacionDocente> todas = evaluacionDocenteRepository.findAllWithDetails();
+        if (todas == null) {
+            return mapa;
+        }
+        for (EvaluacionDocente ev : todas) {
+            if (ev.getDocente() == null || ev.getAsignatura() == null) continue;
+            ClaveDocenteAsignatura clave = new ClaveDocenteAsignatura(
+                    ev.getDocente().getId(),
+                    normalizarCodigo(ev.getAsignatura().getCodeCourse()));
+            EvaluacionDocente previa = mapa.get(clave);
+            if (previa == null || esEvaluacionMasReciente(ev, previa)) {
+                mapa.put(clave, ev);
+            }
+        }
+        return mapa;
+    }
+
+    private static boolean esEvaluacionMasReciente(EvaluacionDocente nueva, EvaluacionDocente actual) {
+        java.time.LocalDate fNueva = nueva.getPeriodo() != null ? nueva.getPeriodo().getFechaInicioSemestre() : null;
+        java.time.LocalDate fActual = actual.getPeriodo() != null ? actual.getPeriodo().getFechaInicioSemestre() : null;
+        if (fNueva != null && fActual != null) {
+            int cmp = fNueva.compareTo(fActual);
+            if (cmp != 0) return cmp > 0;
+        } else if (fNueva != null) {
+            return true;
+        } else if (fActual != null) {
+            return false;
+        }
+        Instant uNueva = nueva.getUpdatedAt();
+        Instant uActual = actual.getUpdatedAt();
+        if (uNueva != null && uActual != null) {
+            int cmp = uNueva.compareTo(uActual);
+            if (cmp != 0) return cmp > 0;
+        }
+        Long idNueva = nueva.getId() != null ? nueva.getId() : 0L;
+        Long idActual = actual.getId() != null ? actual.getId() : 0L;
+        return idNueva > idActual;
+    }
+
     private DocenteAsignaturaDto.Response toResponse(DocenteAsignatura da) {
-        return toResponse(da, construirMapaEscuelas());
+        return toResponse(da, construirMapaEscuelas(), Map.of());
     }
 
     private DocenteAsignaturaDto.Response toResponse(DocenteAsignatura da, Map<String, String> mapaEscuelas) {
+        return toResponse(da, mapaEscuelas, Map.of());
+    }
+
+    private DocenteAsignaturaDto.Response toResponse(
+            DocenteAsignatura da,
+            Map<String, String> mapaEscuelas,
+            Map<ClaveDocenteAsignatura, EvaluacionDocente> mapaEvaluaciones) {
         Docente docente = da.getDocente();
         Asignatura asignatura = da.getAsignatura();
         Facultad facultad = da.getFacultad();
@@ -542,6 +584,14 @@ public class DocenteAsignaturaService {
         String codeCourse = asignatura != null ? asignatura.getCodeCourse() : null;
         String codigoEscuela = prefijoEscuela(codeCourse);
         String nombreEscuela = codigoEscuela != null ? mapaEscuelas.get(codigoEscuela) : null;
+
+        EvaluacionDocente eval = (docente != null && codeCourse != null && mapaEvaluaciones != null)
+                ? mapaEvaluaciones.get(new ClaveDocenteAsignatura(docente.getId(), normalizarCodigo(codeCourse)))
+                : null;
+        java.math.BigDecimal calificacion = eval != null ? eval.getCalificacion() : null;
+        String periodoCalificacion = (eval != null && eval.getPeriodo() != null)
+                ? eval.getPeriodo().getNombre()
+                : null;
 
         return new DocenteAsignaturaDto.Response(
                 da.getId(),
@@ -562,7 +612,9 @@ public class DocenteAsignaturaService {
                 da.getActivo(),
                 da.getCreatedAt(),
                 da.getUpdatedAt(),
-                da.getDesactivadoAt());
+                da.getDesactivadoAt(),
+                calificacion,
+                periodoCalificacion);
     }
 
     private record ClaveAsociacion(Long docenteId, String codeCourse, Integer idFacultad) {

@@ -35,8 +35,10 @@ class DocenteContactoRequestValidationTest {
         factory.close();
     }
 
+    private static final String CELULAR_VALIDO = "3001234567";
+
     private Set<String> mensajes(String correoPersonal, String telefono) {
-        return validator.validate(new DocenteDto.ContactoRequest(correoPersonal, telefono))
+        return validator.validate(new DocenteDto.ContactoRequest(correoPersonal, telefono, null, CELULAR_VALIDO))
                 .stream()
                 .map(ConstraintViolation::getMessage)
                 .collect(Collectors.toSet());
@@ -80,13 +82,14 @@ class DocenteContactoRequestValidationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"123456", "12345678901", "300-123-4567", "300 1234567", "+573001234567", "abcdefg"})
-    @DisplayName("HU-015 C2: teléfono que no tenga de 7 a 10 dígitos muestra «El teléfono solo admite de 7 a 10 dígitos»")
+    @DisplayName("HU-015 C2: teléfono fijo que no tenga de 7 a 10 dígitos muestra «El teléfono fijo solo admite de 7 a 10 dígitos»")
     void telefonoInvalido(String telefono) {
-        assertEquals(Set.of("El teléfono solo admite de 7 a 10 dígitos"), mensajes(null, telefono));
+        assertEquals(Set.of("El teléfono fijo solo admite de 7 a 10 dígitos"), mensajes(null, telefono));
     }
 
-    // Celular colombiano: opcional, 10 dígitos y debe empezar por 3.
+    // Celular colombiano: obligatorio, 10 dígitos y debe empezar por 3.
     private static final String MENSAJE_CELULAR = "El celular debe tener 10 dígitos y empezar por 3";
+    private static final String MENSAJE_CELULAR_OBLIGATORIO = "El celular es obligatorio";
 
     private Set<String> mensajesCelular(String celular) {
         return validator.validate(new DocenteDto.ContactoRequest(null, null, null, celular))
@@ -96,11 +99,18 @@ class DocenteContactoRequestValidationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "   ", "3001234567", "3157654321", "3209876543"})
-    @DisplayName("HU-015 C2: celular opcional o colombiano de 10 dígitos empezando por 3 no tiene errores")
+    @ValueSource(strings = {"3001234567", "3157654321", "3209876543"})
+    @DisplayName("HU-015 C2: celular colombiano de 10 dígitos empezando por 3 no tiene errores")
     void celularValido(String celular) {
         assertTrue(mensajesCelular(celular).isEmpty());
-        assertTrue(mensajesCelular(null).isEmpty());
+    }
+
+    @Test
+    @DisplayName("HU-015 C2: celular vacío o nulo es rechazado por obligatorio")
+    void celularObligatorio() {
+        assertTrue(mensajesCelular(null).contains(MENSAJE_CELULAR_OBLIGATORIO));
+        assertTrue(mensajesCelular("").contains(MENSAJE_CELULAR_OBLIGATORIO));
+        assertTrue(mensajesCelular("   ").contains(MENSAJE_CELULAR_OBLIGATORIO));
     }
 
     @ParameterizedTest
@@ -122,10 +132,10 @@ class DocenteContactoRequestValidationTest {
     }
 
     @Test
-    @DisplayName("HU-015 C2: el mensaje del celular no se confunde con el del teléfono")
+    @DisplayName("HU-015 C2: el mensaje del celular no se confunde con el del teléfono fijo")
     void celularYTelefonoSeValidanPorSeparado() {
         Set<String> msgs = validator.validate(new DocenteDto.ContactoRequest(null, "123", null, "123"))
                 .stream().map(ConstraintViolation::getMessage).collect(Collectors.toSet());
-        assertEquals(Set.of("El teléfono solo admite de 7 a 10 dígitos", MENSAJE_CELULAR), msgs);
+        assertEquals(Set.of("El teléfono fijo solo admite de 7 a 10 dígitos", MENSAJE_CELULAR), msgs);
     }
 }

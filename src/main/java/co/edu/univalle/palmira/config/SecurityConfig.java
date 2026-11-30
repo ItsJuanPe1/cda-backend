@@ -93,7 +93,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/docentes", "/api/docentes/evaluaciones")
                         .hasAnyAuthority(ADMIN_Y_COORDINADOR)
                         .requestMatchers(HttpMethod.POST, "/api/docentes/evaluaciones/importar-excel")
-                        .hasAnyAuthority(ADMIN_Y_COORDINADOR)
+                        .hasAnyAuthority(ADMIN)
                         .requestMatchers(HttpMethod.GET, "/api/docentes/*/evaluaciones").hasAnyAuthority(ADMIN)
                         .requestMatchers("/api/docentes/**").hasAnyAuthority(ADMIN)
 
@@ -127,8 +127,9 @@ public class SecurityConfig {
                                 "/api/cohortes/**", "/api/programacion/**")
                         .hasAnyAuthority(ADMIN_Y_COORDINADOR)
 
-                        // Facultades: Administradores, Coordinadores y Docentes pueden consultar
-                        .requestMatchers(HttpMethod.GET, "/api/facultades", "/api/facultades/**")
+                        // Escuelas y Facultades: Administradores, Coordinadores y Docentes pueden consultar
+                        .requestMatchers(HttpMethod.GET, "/api/docentes-asignaturas/escuelas",
+                                "/api/facultades", "/api/facultades/**")
                         .hasAnyAuthority("ROLE_ADMIN", "ADMIN", "ROLE_COORDINADOR", "COORDINADOR", "ROLE_DOCENTE", "DOCENTE")
 
                         // Coordinadores conservan acceso operativo a las mallas curriculares.

@@ -72,17 +72,169 @@ public class EvaluacionDocenteExcelService {
     @Transactional
     public EvaluacionDocenteDto.ImportacionExcelResponse importar(Long periodoId, MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw new BadRequestException("Debe seleccionar un archivo Excel con las calificaciones docentes");
+            throw new BadRequestException("Debe seleccionar un archivo CSV con las calificaciones docentes");
         }
         String nombreArchivo = file.getOriginalFilename() != null ? file.getOriginalFilename().toLowerCase(Locale.ROOT) : "";
-        if (!nombreArchivo.endsWith(".xlsx") && !nombreArchivo.endsWith(".xls")) {
-            throw new BadRequestException("El archivo debe ser un libro de Excel válido (.xlsx o .xls)");
+        boolean esCsv = nombreArchivo.endsWith(".csv");
+        boolean esExcel = nombreArchivo.endsWith(".xlsx") || nombreArchivo.endsWith(".xls");
+        if (!esCsv && !esExcel) {
+            throw new BadRequestException("El archivo debe ser un CSV válido (.csv)");
         }
         try (InputStream is = file.getInputStream()) {
-            return importarDesdeStream(periodoId, is);
+            return esCsv ? importarDesdeCsvStream(periodoId, is) : importarDesdeStream(periodoId, is);
         } catch (IOException ex) {
-            throw new BadRequestException("No se pudo leer el archivo Excel: " + ex.getMessage());
+            throw new BadRequestException("No se pudo leer el archivo: " + ex.getMessage());
         }
+    }
+
+    /**
+     * Procesa un archivo CSV (separado por coma o punto y coma) con las mismas 6 columnas:
+     * 1. Número de identificación, 2. Nombre, 3. Código, 4. Grupo, 5. Nombre de asignatura, 6. Calificación.
+     */
+    @Transactional
+    public EvaluacionDocenteDto.ImportacionExcelResponse importarDesdeCsvStream(Long periodoId, InputStream inputStream) {
+        if (periodoId == null) {
+            throw new BadRequestException("El período académico es obligatorio");
+        }
+        PeriodoAcademico actual = periodoAcademicoRepository.findById(periodoId)
+                .orElseThrow(() -> new BadRequestException("El período académico no existe"));
+
+        PeriodoAcademico periodoDestino = periodoAcademicoRepository.findAllByOrderByFechaInicioSemestreDesc()
+                .stream()
+                .filter(p -> p.getFechaInicioSemestre() != null
+                        && actual.getFechaInicioSemestre() != null
+                        && p.getFechaInicioSemestre().isBefore(actual.getFechaInicioSemestre()))
+                .findFirst()
+                .orElse(actual);
+
+        List<String> errores = new ArrayList<>();
+        Map<ClaveGrupo, Acumulador> acumulados = new LinkedHashMap<>();
+        int totalFilasLeidas = 0;
+
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(
+                new java.io.InputStreamReader(inputStream, java.nio.charset.StandardCharsets.UTF_8))) {
+            String linea;
+            int numFila = 0;
+            Character separador = null;
+            while ((linea = reader.readLine()) != null) {
+                numFila++;
+                if (numFila == 1 && linea.startsWith("\uFEFF")) {
+                    linea = linea.substring(1);
+                }
+                if (linea.isBlank()) continue;
+                if (separador == null) {
+                    long comas = linea.chars().filter(ch -> ch == ',').count();
+                    long puntosComa = linea.chars().filter(ch -> ch == ';').count();
+                    separador = (puntosComa > comas) ? ';' : ',';
+                }
+                List<String> cols = parseCsvLine(linea, separador);
+                String col0 = cols.size() > 0 ? cols.get(0).trim().replaceAll("\\s+", "") : "";
+                String col1 = cols.size() > 1 ? cols.get(1).trim() : "";
+                String col2 = cols.size() > 2 ? cols.get(2).trim().toUpperCase(Locale.ROOT) : "";
+                String col4 = cols.size() > 4 ? cols.get(4).trim() : "";
+                String col5 = cols.size() > 5 ? cols.get(5).trim() : "";
+
+                if (col0.isBlank() && col1.isBlank() && col2.isBlank() && col4.isBlank() && col5.isBlank()) {
+                    continue;
+                }
+                if (esFilaCabecera(col0, col2, col5)) {
+                    continue;
+                }
+
+                totalFilasLeidas++;
+                if (col0.isBlank()) {
+                    errores.add("Fila " + numFila + ": falta el número de identificación del docente.");
+                    continue;
+                }
+                if (col2.isBlank()) {
+                    errores.add("Fila " + numFila + ": falta el código de la asignatura.");
+                    continue;
+                }
+
+                Optional<BigDecimal> califOpt;
+                try {
+                    califOpt = leerCalificacionTexto(col5);
+                } catch (IllegalArgumentException ex) {
+                    errores.add("Fila " + numFila + ": " + ex.getMessage());
+                    continue;
+                }
+
+                ClaveGrupo clave = new ClaveGrupo(col0, col2);
+                Acumulador acc = acumulados.computeIfAbsent(
+                        clave, k -> new Acumulador(col0, col1, col2, col4));
+                acc.totalGrupos++;
+                califOpt.ifPresent(acc.calificacionesPositivas::add);
+            }
+        } catch (BadRequestException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new BadRequestException("Error al procesar el archivo CSV: " + ex.getMessage());
+        }
+
+        if (totalFilasLeidas == 0) {
+            throw new BadRequestException("El archivo CSV no contiene filas con datos para importar");
+        }
+
+        return persistirAcumulados(periodoDestino, totalFilasLeidas, acumulados, errores);
+    }
+
+    private static List<String> parseCsvLine(String linea, char sep) {
+        List<String> out = new ArrayList<>();
+        StringBuilder sb = new StringBuilder();
+        boolean enComillas = false;
+        for (int i = 0; i < linea.length(); i++) {
+            char c = linea.charAt(i);
+            if (c == '"') {
+                if (enComillas && i + 1 < linea.length() && linea.charAt(i + 1) == '"') {
+                    sb.append('"');
+                    i++;
+                } else {
+                    enComillas = !enComillas;
+                }
+            } else if (c == sep && !enComillas) {
+                out.add(sb.toString());
+                sb.setLength(0);
+            } else {
+                sb.append(c);
+            }
+        }
+        out.add(sb.toString());
+        return out;
+    }
+
+    private static Optional<BigDecimal> leerCalificacionTexto(String textoRaw) {
+        String texto = textoRaw == null ? "" : textoRaw.trim();
+        if (texto.isEmpty()
+                || texto.equalsIgnoreCase("no evaluado")
+                || texto.equalsIgnoreCase("sin evaluar")
+                || texto.equalsIgnoreCase("n/a")
+                || texto.equals("-")) {
+            return Optional.empty();
+        }
+        BigDecimal valor;
+        try {
+            valor = new BigDecimal(texto.replace(',', '.'));
+        } catch (NumberFormatException ex) {
+            throw new IllegalArgumentException("calificación inválida ('" + texto + "').");
+        }
+        if (valor.compareTo(BigDecimal.ZERO) < 0 || valor.compareTo(CINCO) > 0) {
+            throw new IllegalArgumentException("la calificación (" + valor.toPlainString() + ") debe estar entre 0 y 5.");
+        }
+        if (valor.compareTo(BigDecimal.ZERO) == 0) {
+            return Optional.empty();
+        }
+        return Optional.of(valor);
+    }
+
+    /**
+     * Revierte/elimina todas las evaluaciones registradas para un período específico.
+     */
+    @Transactional
+    public long eliminarEvaluacionesDePeriodo(Long periodoId) {
+        if (periodoId == null) {
+            throw new BadRequestException("El período académico es obligatorio");
+        }
+        return evaluacionDocenteRepository.deleteByPeriodoId(periodoId);
     }
 
     /**
@@ -169,18 +321,86 @@ public class EvaluacionDocenteExcelService {
             throw new BadRequestException("El archivo Excel no contiene filas con datos para importar");
         }
 
+        return persistirAcumulados(periodoDestino, totalFilasLeidas, acumulados, errores);
+    }
+
+    private EvaluacionDocenteDto.ImportacionExcelResponse persistirAcumulados(
+            PeriodoAcademico periodoDestino,
+            int totalFilasLeidas,
+            Map<ClaveGrupo, Acumulador> acumulados,
+            List<String> errores) {
+        // Precarga en lote (3 consultas totales en vez de ~3-4 por fila)
+        List<Docente> todosDocentes = docenteRepository.findAll();
+        boolean cacheDocentes = todosDocentes != null && !todosDocentes.isEmpty();
+        Map<String, Docente> docentesPorDoc = new HashMap<>();
+        if (cacheDocentes) {
+            for (Docente d : todosDocentes) {
+                if (d.getNumeroDocumento() == null) continue;
+                String raw = d.getNumeroDocumento().trim();
+                docentesPorDoc.putIfAbsent(raw, d);
+                String digitos = raw.replaceAll("[.\\s,-]", "");
+                if (!digitos.isBlank()) {
+                    docentesPorDoc.putIfAbsent(digitos, d);
+                }
+            }
+        }
+
+        Set<String> codigosCursos = new LinkedHashSet<>();
+        for (Acumulador acc : acumulados.values()) {
+            if (acc.codeCourse != null && !acc.codeCourse.isBlank()) {
+                codigosCursos.add(acc.codeCourse);
+            }
+        }
+        List<Asignatura> asignaturasBatch = codigosCursos.isEmpty()
+                ? List.of()
+                : asignaturaRepository.findAllById(codigosCursos);
+        boolean cacheAsignaturas = asignaturasBatch != null && !asignaturasBatch.isEmpty();
+        Map<String, Asignatura> asignaturasPorCodigo = new HashMap<>();
+        if (cacheAsignaturas) {
+            for (Asignatura a : asignaturasBatch) {
+                if (a.getCodeCourse() != null) {
+                    asignaturasPorCodigo.put(a.getCodeCourse().toUpperCase(Locale.ROOT), a);
+                }
+            }
+        }
+
+        List<EvaluacionDocente> evaluacionesExistentes = evaluacionDocenteRepository.findAllByPeriodoId(periodoDestino.getId());
+        boolean cacheEvaluaciones = evaluacionesExistentes != null;
+        Map<String, EvaluacionDocente> evaluacionesPorClave = new HashMap<>();
+        if (cacheEvaluaciones) {
+            for (EvaluacionDocente ev : evaluacionesExistentes) {
+                if (ev.getDocente() != null && ev.getAsignatura() != null) {
+                    String k = ev.getDocente().getId() + "|" + ev.getAsignatura().getCodeCourse().toUpperCase(Locale.ROOT);
+                    evaluacionesPorClave.put(k, ev);
+                }
+            }
+        }
+
         List<EvaluacionDocenteDto.DetalleImportacion> detalles = new ArrayList<>();
+        List<EvaluacionDocente> aGuardar = new ArrayList<>(acumulados.size());
         int totalGuardados = 0;
         int totalPromediados = 0;
         int totalNoEvaluados = 0;
 
         for (Acumulador acc : acumulados.values()) {
-            Optional<Docente> docenteOpt = buscarDocentePorDocumento(acc.numeroDocumento);
+            Optional<Docente> docenteOpt;
+            if (cacheDocentes) {
+                Docente d = docentesPorDoc.get(acc.numeroDocumento);
+                if (d == null) {
+                    d = docentesPorDoc.get(acc.numeroDocumento.replaceAll("[.\\s,-]", ""));
+                }
+                docenteOpt = Optional.ofNullable(d);
+            } else {
+                docenteOpt = buscarDocentePorDocumento(acc.numeroDocumento);
+            }
             if (docenteOpt.isEmpty()) {
                 errores.add("Docente con identificación '" + acc.numeroDocumento + "' (" + acc.nombreExcel + ") no encontrado en el sistema.");
                 continue;
             }
-            Optional<Asignatura> asignaturaOpt = asignaturaRepository.findById(acc.codeCourse);
+
+            Optional<Asignatura> asignaturaOpt = cacheAsignaturas
+                    ? Optional.ofNullable(asignaturasPorCodigo.get(acc.codeCourse.toUpperCase(Locale.ROOT)))
+                    : asignaturaRepository.findById(acc.codeCourse);
             if (asignaturaOpt.isEmpty()) {
                 errores.add("Asignatura con código '" + acc.codeCourse + "' (" + acc.asignaturaExcel + ") no encontrada en el catálogo.");
                 continue;
@@ -208,16 +428,28 @@ public class EvaluacionDocenteExcelService {
                 }
             }
 
-            EvaluacionDocente evaluacion = evaluacionDocenteRepository
-                    .findByDocenteIdAndAsignaturaCodeCourseAndPeriodoId(
-                            docente.getId(), asignatura.getCodeCourse(), periodoDestino.getId())
-                    .orElseGet(() -> EvaluacionDocente.builder()
-                            .docente(docente)
-                            .asignatura(asignatura)
-                            .periodo(periodoDestino)
-                            .build());
+            String claveEval = docente.getId() + "|" + asignatura.getCodeCourse().toUpperCase(Locale.ROOT);
+            EvaluacionDocente evaluacion;
+            if (cacheEvaluaciones && !evaluacionesPorClave.isEmpty()) {
+                evaluacion = evaluacionesPorClave.get(claveEval);
+            } else if (!cacheDocentes) {
+                evaluacion = evaluacionDocenteRepository
+                        .findByDocenteIdAndAsignaturaCodeCourseAndPeriodoId(
+                                docente.getId(), asignatura.getCodeCourse(), periodoDestino.getId())
+                        .orElse(null);
+            } else {
+                evaluacion = null;
+            }
+            if (evaluacion == null) {
+                evaluacion = EvaluacionDocente.builder()
+                        .docente(docente)
+                        .asignatura(asignatura)
+                        .periodo(periodoDestino)
+                        .build();
+                evaluacionesPorClave.put(claveEval, evaluacion);
+            }
             evaluacion.setCalificacion(calificacionFinal);
-            evaluacionDocenteRepository.save(evaluacion);
+            aGuardar.add(evaluacion);
             totalGuardados++;
 
             String nombreDocente = (docente.getNombres() + " " + docente.getApellidos()).trim();
@@ -229,6 +461,10 @@ public class EvaluacionDocenteExcelService {
                     acc.totalGrupos,
                     calificacionFinal,
                     etiqueta));
+        }
+
+        if (!aGuardar.isEmpty()) {
+            evaluacionDocenteRepository.saveAll(aGuardar);
         }
 
         return new EvaluacionDocenteDto.ImportacionExcelResponse(

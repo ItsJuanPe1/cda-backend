@@ -3,6 +3,7 @@ package co.edu.univalle.palmira.controller;
 import co.edu.univalle.palmira.dto.ProgramaCoordinadorDto;
 import co.edu.univalle.palmira.dto.ProgramaDto;
 import co.edu.univalle.palmira.service.ProgramaCoordinadorService;
+import co.edu.univalle.palmira.service.ProgramaEscuelaService;
 import co.edu.univalle.palmira.service.ProgramaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -23,6 +24,7 @@ public class ProgramaController {
 
     private final ProgramaService programaService;
     private final ProgramaCoordinadorService programaCoordinadorService;
+    private final ProgramaEscuelaService programaEscuelaService;
 
     @GetMapping
     @Operation(summary = "Listar todos los programas académicos con conteo de asignaturas")
@@ -67,5 +69,21 @@ public class ProgramaController {
     public ResponseEntity<Void> delete(@PathVariable("codeProgram") String codeProgram) {
         programaService.desactivar(codeProgram);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{codeProgram}/escuelas")
+    @Operation(summary = "Listar códigos de escuelas (unidades académicas) asociadas a un programa")
+    public ResponseEntity<List<String>> getEscuelas(@PathVariable("codeProgram") String codeProgram) {
+        return ResponseEntity.ok(programaEscuelaService.listarCodigosPorPrograma(codeProgram));
+    }
+
+    @PutMapping("/{codeProgram}/escuelas")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
+    @Operation(summary = "Actualizar las escuelas (unidades académicas) asociadas a un programa")
+    public ResponseEntity<List<String>> updateEscuelas(
+            @PathVariable("codeProgram") String codeProgram,
+            @RequestBody java.util.Map<String, List<String>> body) {
+        List<String> codigos = body != null ? body.get("codigos_escuelas") : List.of();
+        return ResponseEntity.ok(programaEscuelaService.actualizarEscuelasDePrograma(codeProgram, codigos));
     }
 }

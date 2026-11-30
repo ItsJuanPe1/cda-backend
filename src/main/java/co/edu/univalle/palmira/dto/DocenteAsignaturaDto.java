@@ -38,6 +38,20 @@ public class DocenteAsignaturaDto {
             @JsonProperty("activo") Boolean activo,
             @JsonProperty("created_at") Instant createdAt,
             @JsonProperty("updated_at") Instant updatedAt,
-            @JsonProperty("desactivado_at") Instant desactivadoAt) {
+            @JsonProperty("desactivado_at") Instant desactivadoAt,
+            @JsonProperty("calificacion") java.math.BigDecimal calificacion,
+            @JsonProperty("periodo_calificacion") String periodoCalificacion) {
+
+        public Response(Long id, Long docenteId, String docenteCodigo, String docenteNombre,
+                        String correoInstitucional, String numeroDocumento, String codeCourse,
+                        String nameCourse, Integer idFacultad, String nombreFacultad,
+                        String codigoEscuela, String nombreEscuela, Long periodoId, String periodoNombre,
+                        OrigenAsociacion origen, Boolean activo, Instant createdAt,
+                        Instant updatedAt, Instant desactivadoAt) {
+            this(id, docenteId, docenteCodigo, docenteNombre, correoInstitucional, numeroDocumento,
+                    codeCourse, nameCourse, idFacultad, nombreFacultad, codigoEscuela, nombreEscuela,
+                    periodoId, periodoNombre, origen, activo, createdAt, updatedAt, desactivadoAt,
+                    null, null);
+        }
     }
 }

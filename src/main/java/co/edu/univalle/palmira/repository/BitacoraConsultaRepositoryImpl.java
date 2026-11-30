@@ -55,7 +55,7 @@ class BitacoraConsultaRepositoryImpl implements BitacoraConsultaRepository {
                     cb.like(cb.lower(root.get("operadorNombre")), patron)));
         }
         if (entidad != null) {
-            p.add(cb.equal(cb.upper(root.get("entidad")), entidad));
+            p.add(cb.equal(root.get("entidad"), entidad.toUpperCase()));
         }
         if (periodoId != null) {
             p.add(cb.equal(root.get("periodoId"), periodoId));

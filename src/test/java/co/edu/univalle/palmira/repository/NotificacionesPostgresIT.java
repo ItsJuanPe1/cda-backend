@@ -4,7 +4,7 @@ import co.edu.univalle.palmira.model.entity.Docente;
 import co.edu.univalle.palmira.model.entity.Notificacion;
 import co.edu.univalle.palmira.model.entity.NotificacionEnvio;
 import co.edu.univalle.palmira.model.entity.PeriodoAcademico;
-import co.edu.univalle.palmira.model.entity.Usuario;
+//import co.edu.univalle.palmira.model.entity.Usuario;
 import co.edu.univalle.palmira.model.enums.EstadoEnvioNotificacion;
 import co.edu.univalle.palmira.model.enums.EstadoNotificacion;
 import co.edu.univalle.palmira.model.enums.TipoDestinatario;
@@ -29,9 +29,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * HU-038: consultas de la cola y de destinatarios contra PostgreSQL 17 (V46).
- * Solo corre con {@code CDA_IT_LOCAL_DB=true} y {@code DB_URL} apuntando a una base LOCAL desechable:
- * Flyway aplica las migraciones al arrancar. Nunca contra la base compartida. Datos ficticios; cada
- * prueba se revierte al terminar. Desactiva la tarea programada para que no envíe nada.
+ * Solo corre con {@code CDA_IT_LOCAL_DB=true} y {@code DB_URL} apuntando a una
+ * base LOCAL desechable:
+ * Flyway aplica las migraciones al arrancar. Nunca contra la base compartida.
+ * Datos ficticios; cada
+ * prueba se revierte al terminar. Desactiva la tarea programada para que no
+ * envíe nada.
  */
 @SpringBootTest(properties = "cda.notificaciones.programador-habilitado=false")
 @Transactional

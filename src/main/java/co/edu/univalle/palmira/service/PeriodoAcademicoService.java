@@ -167,8 +167,13 @@ public class PeriodoAcademicoService {
         if (!r.plazoDocenteFin().isAfter(r.plazoDocenteInicio())) {
             throw new BadRequestException("El fin del plazo docente debe ser posterior al inicio");
         }
-        if ((r.plazoCoordinadorInicio() == null) != (r.plazoCoordinadorFin() == null)
-                || (r.plazoCoordinadorInicio() != null && !r.plazoCoordinadorFin().isAfter(r.plazoCoordinadorInicio()))) {
+        if (r.plazoCoordinadorFin() == null) {
+            throw new BadRequestException("La fecha de fin del plazo de coordinadores es obligatoria");
+        }
+        if (!r.plazoCoordinadorFin().isAfter(r.plazoDocenteFin())) {
+            throw new BadRequestException("El fin del plazo de coordinadores debe ser posterior al fin del plazo docente");
+        }
+        if (r.plazoCoordinadorInicio() != null && !r.plazoCoordinadorFin().isAfter(r.plazoCoordinadorInicio())) {
             throw new BadRequestException("El rango del plazo de coordinadores no es válido");
         }
         if (r.enlaceResolucion() != null && !r.enlaceResolucion().isBlank()) {
@@ -207,7 +212,8 @@ public class PeriodoAcademicoService {
         p.setFechaCancelacionFin(r.fechaCancelacionFin());
         p.setPlazoDocenteInicio(r.plazoDocenteInicio());
         p.setPlazoDocenteFin(r.plazoDocenteFin());
-        p.setPlazoCoordinadorInicio(r.plazoCoordinadorInicio());
+        p.setPlazoCoordinadorInicio(
+                r.plazoCoordinadorInicio() != null ? r.plazoCoordinadorInicio() : r.plazoDocenteInicio());
         p.setPlazoCoordinadorFin(r.plazoCoordinadorFin());
         p.setEnlaceResolucion(r.enlaceResolucion() == null || r.enlaceResolucion().isBlank() ? null : r.enlaceResolucion().trim());
     }

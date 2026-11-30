@@ -57,7 +57,7 @@ class PeriodoAcademicoServiceNotificacionesTest {
                 LocalDate.of(2027, 2, 1), LocalDate.of(2027, 6, 30),
                 LocalDate.of(2027, 2, 1), LocalDate.of(2027, 2, 10),
                 LocalDate.of(2027, 3, 1), LocalDate.of(2027, 3, 10),
-                inicio, fin, null, null, null, null);
+                inicio, fin, inicio, fin.plusSeconds(86400 * 7), null, null);
     }
 
     private static PeriodoAcademico vigente(Long id) {
@@ -67,6 +67,7 @@ class PeriodoAcademicoServiceNotificacionesTest {
                 .fechaAdicionInicio(LocalDate.of(2027, 2, 1)).fechaAdicionFin(LocalDate.of(2027, 2, 10))
                 .fechaCancelacionInicio(LocalDate.of(2027, 3, 1)).fechaCancelacionFin(LocalDate.of(2027, 3, 10))
                 .plazoDocenteInicio(INICIO).plazoDocenteFin(FIN)
+                .plazoCoordinadorInicio(INICIO).plazoCoordinadorFin(FIN.plusSeconds(86400 * 7))
                 .vigente(true).estado("VIGENTE").build();
     }
 
