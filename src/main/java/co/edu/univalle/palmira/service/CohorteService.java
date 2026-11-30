@@ -166,8 +166,7 @@ public class CohorteService {
                 throw new ResourceNotFoundException("Programa académico no encontrado con código: " + codeProgram);
             }
 
-            int duracionDiurna = programa.getNumeroSemestre() != null ? programa.getNumeroSemestre() : 10;
-            int duracionNocturna = programa.getSemestresNocturna() != null ? programa.getSemestresNocturna() : duracionDiurna;
+            int duracionPermitida = programa.getNumeroSemestre() != null ? programa.getNumeroSemestre() : 10;
             Map<Integer, Set<String>> semestresActivos = pensumPorProgramaSemestre.getOrDefault(codeProgram, Collections.emptyMap());
             Set<String> unicos = new HashSet<>();
 
@@ -176,7 +175,6 @@ public class CohorteService {
                 if (!unicos.add(clave)) {
                     throw new BadRequestException("No puede haber cohortes duplicadas para el semestre " + req.getSemestre() + " y jornada " + req.getJornada());
                 }
-                int duracionPermitida = req.getJornada() == Jornada.NOCTURNA ? duracionNocturna : duracionDiurna;
                 if (req.getSemestre() > duracionPermitida) {
                     throw new BadRequestException("El semestre " + req.getSemestre() + " supera la duración máxima permitida (" + duracionPermitida + ") para la jornada " + req.getJornada());
                 }
