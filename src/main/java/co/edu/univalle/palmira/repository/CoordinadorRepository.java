@@ -67,7 +67,7 @@ public interface CoordinadorRepository extends JpaRepository<Coordinador, Intege
 
     /**
      * HU-039: coordinaciones que reciben correos. Coordinación activa, programa activo, perfil docente
-     * activo, con correo de cuenta y, si la cuenta existe en usuarios, con la cuenta activa.
+     * activo y con correo institucional (el estado vive en coordinadores.activo y docentes.estado tras V47).
      */
     @Query("""
             SELECT c FROM Coordinador c

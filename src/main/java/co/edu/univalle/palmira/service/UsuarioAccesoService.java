@@ -65,8 +65,8 @@ public class UsuarioAccesoService {
     }
 
     /**
-     * Conservado por compatibilidad; el estado activo/inactivo se gestiona en {@code docentes.estado}
-     * y {@code coordinadores.activo} (la columna {@code usuarios.activo} fue eliminada en V47).
+     * Conservado por compatibilidad; el estado activo/inactivo vive en docentes.estado y coordinadores.activo
+     * (usuarios.activo fue eliminada en V47).
      */
     @Transactional
     public void cambiarEstado(String correoInstitucional, boolean activo) {

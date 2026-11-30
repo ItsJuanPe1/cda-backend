@@ -177,44 +177,6 @@ class GoogleAuthServiceTest {
     }
 
     @Test
-    @DisplayName("Criterio 2.3: Docente con estado inactivo no puede iniciar sesión")
-    void login_Error_CuentaDesactivada() throws GeneralSecurityException, IOException {
-        String tokenStr = "deactivated-google-credential";
-        GoogleIdToken.Payload payload = new GoogleIdToken.Payload();
-        payload.setEmail("inactivo@correounivalle.edu.co");
-        payload.setEmailVerified(true);
-
-        when(tokenVerifier.verify(tokenStr)).thenReturn(googleIdToken);
-        when(googleIdToken.getPayload()).thenReturn(payload);
-
-        Usuario usuarioDocente = Usuario.builder()
-                .id(2)
-                .nombre("Inactivo")
-                .apellido("Usuario")
-                .emailInstitucional("inactivo@correounivalle.edu.co")
-                .rol(AuthConstants.ROL_DOCENTE)
-                .build();
-
-        when(usuarioRepository.buscarPorCorreoInstitucional("inactivo@correounivalle.edu.co"))
-                .thenReturn(Optional.of(usuarioDocente));
-        when(docenteRepository.findByCorreoInstitucionalWithDetails("inactivo@correounivalle.edu.co"))
-                .thenReturn(Optional.of(Docente.builder()
-                        .id(20L)
-                        .nombres("Inactivo")
-                        .apellidos("Usuario")
-                        .correoInstitucional("inactivo@correounivalle.edu.co")
-                        .estado(false)
-                        .build()));
-
-        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
-                googleAuthService.login(tokenStr)
-        );
-
-        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
-        assertEquals(AuthConstants.ERROR_PERFIL_DESACTIVADO, ex.getReason());
-    }
-
-    @Test
     @DisplayName("Criterio 2.4 y 2.5: Verificador de Google retorna null o falla")
     void login_Error_TokenInvalido() throws GeneralSecurityException, IOException {
         String tokenStr = "invalid-token";

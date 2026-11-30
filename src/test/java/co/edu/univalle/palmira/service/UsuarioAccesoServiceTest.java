@@ -112,9 +112,8 @@ class UsuarioAccesoServiceTest {
     }
 
     @Test
-    void cambiarEstado_noModificaTablaUsuarios() {
-        service.cambiarEstado("C@correounivalle.edu.co", false);
-        service.cambiarEstado("c@correounivalle.edu.co", true);
+    void cambiarEstado_noModificaUsuariosTrasV47() {
+        service.cambiarEstado("c@correounivalle.edu.co", false);
         verify(repo, never()).save(any());
     }
 

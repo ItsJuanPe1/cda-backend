@@ -204,7 +204,10 @@ public class GoogleAuthService {
         // 1. Verificación del token de Google
         GoogleIdToken.Payload payload;
         try {
-            GoogleIdTokenVerifier verifier = obtenerVerificador();
+            GoogleIdTokenVerifier verifier = this.tokenVerifier != null ? this.tokenVerifier
+                    : new GoogleIdTokenVerifier.Builder(new NetHttpTransport(), GsonFactory.getDefaultInstance())
+                            .setAudience(List.of(googleClientId))
+                            .build();
 
             GoogleIdToken idToken = verifier.verify(credential);
             if (idToken == null) {
