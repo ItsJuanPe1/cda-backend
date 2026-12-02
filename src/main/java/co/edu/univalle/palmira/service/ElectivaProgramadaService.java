@@ -48,6 +48,7 @@ import java.util.stream.Collectors;
 public class ElectivaProgramadaService {
 
     public static final String PREFIJO_ESPACIO = "ELE-PROF-";
+    public static final String PREFIJO_COMPLEMENTARIA = "ELE-COMPLEMENTARIA";
     public static final String ESPACIO_COMPLEMENTARIA = "ELE-PROF-COMPLEMENTARIA";
     /** Facultad de las asignaturas comunes: no son electivas profesionales. */
     static final int FACULTAD_COMUN = 2;
@@ -165,10 +166,14 @@ public class ElectivaProgramadaService {
         CohortePeriodo cohorte = buscarCohorte(periodo, programa, espacio.getSemestre());
         Asignatura asignatura = buscarElectiva(codeCourse, programa, espacio.getId().getCodeCourse());
 
-        boolean ocupado = cursoRepository.findElectivasProgramadas(periodo.getId(), codeProgram).stream()
-                .anyMatch(c -> espacio.getId().getCodeCourse().equalsIgnoreCase(c.getCodeCourseEspacio()));
-        if (ocupado) {
-            throw new ConflictException(MSG_ESPACIO_OCUPADO);
+        // En espacios profesionales (ELE-PROF-*) se permiten múltiples electivas reales
+        // dentro del mismo espacio; en espacios de complementaria se mantiene 1 por espacio.
+        if (esEspacioComplementaria(espacio.getId().getCodeCourse())) {
+            boolean ocupado = cursoRepository.findElectivasProgramadas(periodo.getId(), codeProgram).stream()
+                    .anyMatch(c -> espacio.getId().getCodeCourse().equalsIgnoreCase(c.getCodeCourseEspacio()));
+            if (ocupado) {
+                throw new ConflictException(MSG_ESPACIO_OCUPADO);
+            }
         }
         exigirNoRepetida(periodo.getId(), asignatura, codeProgram, cohorte.getJornada(), null, false);
 
@@ -312,9 +317,20 @@ public class ElectivaProgramadaService {
         return codeEspacio != null && codeEspacio.trim().equalsIgnoreCase(ESPACIO_PROPUESTA);
     }
 
-    /** Espacio de la electiva complementaria (básicas): solo se programa si está en el primer semestre. */
+    /** Espacio de la electiva complementaria: ELE-COMPLEMENTARIA-I..VI (o el heredado ELE-PROF-COMPLEMENTARIA). */
     static boolean esEspacioComplementaria(String codeCourse) {
-        return codeCourse != null && codeCourse.trim().equalsIgnoreCase(ESPACIO_COMPLEMENTARIA);
+        if (codeCourse == null) {
+            return false;
+        }
+        String codigo = codeCourse.trim().toUpperCase();
+        return codigo.equals(ESPACIO_COMPLEMENTARIA)
+                || codigo.equals(PREFIJO_COMPLEMENTARIA)
+                || codigo.startsWith(PREFIJO_COMPLEMENTARIA + "-");
+    }
+
+    /** Cualquier espacio placeholder de electiva en la malla (profesional o complementaria). */
+    static boolean esEspacioMalla(String codeCourse) {
+        return esEspacio(codeCourse) || esEspacioComplementaria(codeCourse);
     }
 
     private CursoProgramacion cursoEditable(Long cursoId) {
@@ -357,18 +373,12 @@ public class ElectivaProgramadaService {
     }
 
     private PensumAcademico buscarEspacio(String codeProgram, String codeEspacio) {
-        PensumAcademico espacio = pensumRepository.findByIdCodeProgramAndVigenteTrue(codeProgram).stream()
+        return pensumRepository.findByIdCodeProgramAndVigenteTrue(codeProgram).stream()
                 .filter(p -> Boolean.TRUE.equals(p.getActivo()))
-                .filter(p -> esEspacio(p.getId().getCodeCourse())
-                        || esEspacioComplementaria(p.getId().getCodeCourse()))
+                .filter(p -> esEspacioMalla(p.getId().getCodeCourse()))
                 .filter(p -> p.getId().getCodeCourse().equalsIgnoreCase(codeEspacio))
                 .findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException(MSG_ESPACIO));
-        if (esEspacioComplementaria(codeEspacio)
-                && !Objects.equals(espacio.getSemestre(), SEMESTRE_COMPLEMENTARIA)) {
-            throw new BadRequestException(MSG_COMPLEMENTARIA_SEMESTRE);
-        }
-        return espacio;
     }
 
     private CohortePeriodo buscarCohorte(PeriodoAcademico periodo, Programa programa, Integer semestre) {
@@ -466,6 +476,7 @@ public class ElectivaProgramadaService {
                     .toList();
         }
         return complementarias.stream()
+                .filter(a -> !esEspacioMalla(a.getCodeCourse()))
                 .map(a -> {
                     java.util.Set<String> programas = programadaPor.get(a.getCodeCourse().toUpperCase());
                     String etiqueta = (programas == null || programas.isEmpty()) ? null : String.join(", ", programas);
@@ -592,11 +603,7 @@ public class ElectivaProgramadaService {
         return pensumVigente.stream()
                 .filter(p -> Boolean.TRUE.equals(p.getActivo()))
                 .filter(p -> p.getSemestre() != null && semestresConfirmados.contains(p.getSemestre()))
-                .filter(p -> {
-                    String cod = p.getId().getCodeCourse();
-                    return esEspacio(cod)
-                            || (esEspacioComplementaria(cod) && Objects.equals(p.getSemestre(), SEMESTRE_COMPLEMENTARIA));
-                })
+                .filter(p -> esEspacioMalla(p.getId().getCodeCourse()))
                 .filter(p -> !espaciosOcupados.contains(p.getId().getCodeCourse().toUpperCase()))
                 .sorted(Comparator.comparing(PensumAcademico::getSemestre)
                         .thenComparing(p -> p.getId().getCodeCourse()))

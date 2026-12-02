@@ -149,4 +149,34 @@ class ProgramacionServiceManualTest {
         assertThrows(ConflictException.class, () -> service.eliminarCurso(502L));
         verify(cursoRepository, never()).delete(any());
     }
+
+    @Test
+    void confirmarRevision_cursoActivo_marcaConfirmadaYRegistraBitacora() {
+        CursoProgramacion c = CursoProgramacion.builder()
+                .id(503L).periodo(periodo).programa(programa).asignatura(asignatura)
+                .semestre(9).jornada(Jornada.DIURNA).grupo(50)
+                .estado(CursoProgramacion.ESTADO_PROGRAMADO)
+                .revisionConfirmada(false).build();
+        when(cursoRepository.findById(503L)).thenReturn(Optional.of(c));
+
+        ProgramacionDto.CursoResponse resp = service.confirmarRevision(503L);
+
+        assertTrue(c.isRevisionConfirmada());
+        assertFalse(resp.isRequiereRevision());
+        assertNull(resp.getMotivoRevision());
+        verify(cursoRepository).save(c);
+        verify(bitacoraService).registrar(eq(AccionBitacora.EDITAR), eq("CURSO"), eq("503"), eq(10L), anyMap(), anyMap());
+    }
+
+    @Test
+    void confirmarRevision_cursoExcluido_lanza400() {
+        CursoProgramacion c = CursoProgramacion.builder()
+                .id(504L).periodo(periodo).programa(programa).asignatura(asignatura)
+                .estado(CursoProgramacion.ESTADO_EXCLUIDO).build();
+        when(cursoRepository.findById(504L)).thenReturn(Optional.of(c));
+
+        assertThrows(co.edu.univalle.palmira.exception.BadRequestException.class,
+                () -> service.confirmarRevision(504L));
+        verify(cursoRepository, never()).save(any());
+    }
 }
