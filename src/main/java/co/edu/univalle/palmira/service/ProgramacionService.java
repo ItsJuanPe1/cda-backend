@@ -723,8 +723,7 @@ public class ProgramacionService {
                 // cursos: la electiva real la programa el coordinador
                 // (ElectivaProgramadaService).
                 if (pensum.getId() != null && pensum.getId().getCodeCourse() != null
-                        && pensum.getId().getCodeCourse().toUpperCase()
-                                .startsWith(ElectivaProgramadaService.PREFIJO_ESPACIO)) {
+                        && ElectivaProgramadaService.esEspacioMalla(pensum.getId().getCodeCourse())) {
                     continue;
                 }
                 CursoOfertado ofertado = new CursoOfertado(cohorte, pensum);
@@ -741,7 +740,7 @@ public class ProgramacionService {
      */
     private String motivoRevision(CursoProgramacion c, Map<String, CursoOfertado> oferta,
             Set<String> cohortesConfirmadas) {
-        if (c.isExcluido()) {
+        if (c.isExcluido() || c.isRevisionConfirmada()) {
             return null;
         }
         if (Boolean.FALSE.equals(c.getAsignatura().getActivo())) {
@@ -1302,6 +1301,7 @@ public class ProgramacionService {
                 .credits(asignatura.getCredits() != null ? asignatura.getCredits() : 0)
                 .nombreAsignatura(asignatura.getNameCourse())
                 .estado(CursoProgramacion.ESTADO_PROGRAMADO)
+                .revisionConfirmada(true)
                 .build();
 
         CursoProgramacion guardado = cursoRepository.save(curso);
@@ -1361,6 +1361,39 @@ public class ProgramacionService {
     }
 
     /**
+     * Marca un curso activo como revisado/confirmado por el administrador para
+     * quitar el indicador «Requiere revisión» (p. ej. materias válidas fuera de malla).
+     */
+    @Transactional
+    public ProgramacionDto.CursoResponse confirmarRevision(Long cursoId) {
+        CursoProgramacion curso = cursoRepository.findById(cursoId)
+                .orElseThrow(() -> new ResourceNotFoundException("Curso programado no encontrado: " + cursoId));
+
+        if ("HISTORIAL".equalsIgnoreCase(curso.getPeriodo().getEstado())) {
+            throw new ConflictException("No se puede confirmar revisión de cursos en un período en historial");
+        }
+        if (curso.isExcluido()) {
+            throw new BadRequestException("No se puede confirmar revisión de un curso excluido");
+        }
+
+        if (!curso.isRevisionConfirmada()) {
+            curso.setRevisionConfirmada(true);
+            curso = cursoRepository.save(curso);
+
+            Map<String, Object> anterior = Map.of("revisionConfirmada", false);
+            Map<String, Object> nuevo = Map.of(
+                    "cursoId", curso.getId(),
+                    "codeProgram", curso.getPrograma().getCodeProgram(),
+                    "codeCourse", curso.getAsignatura().getCodeCourse(),
+                    "revisionConfirmada", true);
+            bitacoraService.registrar(AccionBitacora.EDITAR, ENTIDAD_CURSO,
+                    String.valueOf(curso.getId()), curso.getPeriodo().getId(), anterior, nuevo);
+        }
+
+        return toResponse(curso, null);
+    }
+
+    /**
      * ELE-PROF-I → «Electiva Profesional I»; null si el curso no ocupa un espacio
      * de electiva.
      */
@@ -1368,11 +1401,15 @@ public class ProgramacionService {
         if (ElectivaProgramadaService.esPropuesta(codigoEspacio)) {
             return "Electiva complementaria";
         }
-        if (codigoEspacio == null
-                || !codigoEspacio.toUpperCase().startsWith(ElectivaProgramadaService.PREFIJO_ESPACIO)) {
+        if (codigoEspacio == null || !ElectivaProgramadaService.esEspacioMalla(codigoEspacio)) {
             return null;
         }
         if (ElectivaProgramadaService.esEspacioComplementaria(codigoEspacio)) {
+            String upper = codigoEspacio.trim().toUpperCase();
+            String prefijoConGuion = ElectivaProgramadaService.PREFIJO_COMPLEMENTARIA + "-";
+            if (upper.startsWith(prefijoConGuion)) {
+                return "Electiva Complementaria " + upper.substring(prefijoConGuion.length());
+            }
             return "Electiva Complementaria";
         }
         return "Electiva Profesional " + codigoEspacio.substring(ElectivaProgramadaService.PREFIJO_ESPACIO.length());

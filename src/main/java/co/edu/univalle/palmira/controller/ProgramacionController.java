@@ -202,6 +202,13 @@ public class ProgramacionController {
         return ResponseEntity.noContent().build();
     }
 
+    @PatchMapping("/cursos/{id}/confirmar-revision")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
+    @Operation(summary = "Confirmar revisión de un curso para quitar el aviso «Requiere revisión»")
+    public ResponseEntity<ProgramacionDto.CursoResponse> confirmarRevision(@PathVariable("id") Long id) {
+        return ResponseEntity.ok(programacionService.confirmarRevision(id));
+    }
+
     /**
      * Asigna o desasigna un docente a un curso específico por su identificador.
      * Permite especificar franja en un único día o dividida en dos días de clase.

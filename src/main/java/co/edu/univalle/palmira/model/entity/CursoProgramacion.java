@@ -140,6 +140,11 @@ public class CursoProgramacion {
     @Column(name = "fecha_exclusion")
     private Instant fechaExclusion;
 
+    /** Indica si el administrador confirmó la revisión del curso (silencia el aviso «Requiere revisión»). */
+    @Column(name = "revision_confirmada", nullable = false)
+    @Builder.Default
+    private boolean revisionConfirmada = false;
+
     /**
      * Verifica si el curso se encuentra en estado excluido.
      *

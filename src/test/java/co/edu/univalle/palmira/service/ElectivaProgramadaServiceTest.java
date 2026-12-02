@@ -292,12 +292,16 @@ class ElectivaProgramadaServiceTest {
     }
 
     @Test
-    void crear_complementariaFueraDelPrimerSemestre_seRechaza() {
+    void crear_complementariaEnCualquierSemestre_sePermite() {
         espacioComplementariaEnSemestre(2);
-        BadRequestException ex = assertThrows(BadRequestException.class, () -> service.crear(
+        Asignatura comp = complementaria();
+        when(asignaturaRepository.findById("204024C")).thenReturn(Optional.of(comp));
+
+        ElectivaProgramadaDto.Response r = assertDoesNotThrow(() -> service.crear(
                 new ElectivaProgramadaDto.CrearRequest(PROGRAMA, "ELE-PROF-COMPLEMENTARIA", "204024C", 40)));
-        assertEquals(ElectivaProgramadaService.MSG_COMPLEMENTARIA_SEMESTRE, ex.getMessage());
-        verify(cursoRepository, never()).save(any());
+        assertEquals(2, r.semestre());
+        assertEquals("204024C", r.codeCourse());
+        verify(cursoRepository).save(any(CursoProgramacion.class));
     }
 
     @Test
@@ -351,9 +355,30 @@ class ElectivaProgramadaServiceTest {
     }
 
     @Test
-    void crear_espacioOcupado_409() {
-        when(cursoRepository.findElectivasProgramadas(7L, PROGRAMA)).thenReturn(List.of(cursoElectiva(5L, 50)));
-        ConflictException ex = assertThrows(ConflictException.class, () -> service.crear(pedido()));
+    void crear_espacioProfesionalConOtraElectiva_permiteMultiplesYComplementariaMantiene409() {
+        // En ELE-PROF-I ya existe otra electiva (750099C), pero se puede programar IA (750022C) en el mismo espacio
+        Asignatura otra = Asignatura.builder().codeCourse("750099C").nameCourse("Seguridad").credits(3)
+                .isElective(true).esComplementaria(false).idFacultad(1).activo(true).build();
+        CursoProgramacion existenteProf = CursoProgramacion.builder().id(5L).periodo(periodo).programa(programa)
+                .asignatura(otra).semestre(4).jornada(Jornada.DIURNA).numeroResolucion("R-1").credits(3)
+                .nombreAsignatura("Seguridad").cupos(30).grupo(50)
+                .estado(CursoProgramacion.ESTADO_PROGRAMADO).codeCourseEspacio(ESPACIO).build();
+        when(cursoRepository.findElectivasProgramadas(7L, PROGRAMA)).thenReturn(List.of(existenteProf));
+
+        assertDoesNotThrow(() -> service.crear(pedido()));
+
+        // En cambio, un espacio de complementaria sigue siendo 1 por espacio (se usan ELE-COMPLEMENTARIA-I, II, ...)
+        espacioComplementariaEnSemestre(2);
+        Asignatura comp = complementaria();
+        when(asignaturaRepository.findById("204024C")).thenReturn(Optional.of(comp));
+        CursoProgramacion existenteComp = CursoProgramacion.builder().id(6L).periodo(periodo).programa(programa)
+                .asignatura(comp).semestre(2).jornada(Jornada.DIURNA).numeroResolucion("R-1").credits(3)
+                .nombreAsignatura("Deporte").cupos(30).grupo(50)
+                .estado(CursoProgramacion.ESTADO_PROGRAMADO).codeCourseEspacio("ELE-PROF-COMPLEMENTARIA").build();
+        when(cursoRepository.findElectivasProgramadas(7L, PROGRAMA)).thenReturn(List.of(existenteComp));
+
+        ConflictException ex = assertThrows(ConflictException.class, () -> service.crear(
+                new ElectivaProgramadaDto.CrearRequest(PROGRAMA, "ELE-PROF-COMPLEMENTARIA", "204024C", 30)));
         assertEquals(ElectivaProgramadaService.MSG_ESPACIO_OCUPADO, ex.getMessage());
     }
 
@@ -711,19 +736,20 @@ class ElectivaProgramadaServiceTest {
 
     @Test
     void listar_pendientesObligatorias_reportaEspaciosSinEscogerYSeReinicianAlCambiarPeriodo() {
-        // En el período vigente (7L), el semestre 4 tiene cohorte confirmada y ELE-PROF-I sin escoger.
+        // En el período vigente (7L), el semestre 4 tiene cohorte confirmada y 2 espacios sin escoger:
+        // ELE-PROF-I y ELE-PROF-COMPLEMENTARIA (ahora programable en cualquier semestre).
         ElectivaProgramadaDto.ListaResponse sinEscoger = service.listar(PROGRAMA);
-        assertEquals(1, sinEscoger.pendientesObligatorias().size());
-        assertEquals(ESPACIO, sinEscoger.pendientesObligatorias().get(0).codeEspacio());
-        assertEquals(4, sinEscoger.pendientesObligatorias().get(0).semestre());
-        assertFalse(sinEscoger.pendientesObligatorias().get(0).esComplementaria());
+        assertEquals(2, sinEscoger.pendientesObligatorias().size());
+        assertTrue(sinEscoger.pendientesObligatorias().stream().anyMatch(p -> ESPACIO.equals(p.codeEspacio()) && !p.esComplementaria()));
+        assertTrue(sinEscoger.pendientesObligatorias().stream().anyMatch(p -> "ELE-PROF-COMPLEMENTARIA".equals(p.codeEspacio()) && p.esComplementaria()));
 
-        // Una vez el coordinador escoge la electiva en el período 7L, deja de estar pendiente.
+        // Una vez el coordinador escoge ELE-PROF-I en el período 7L, solo queda pendiente la complementaria.
         when(cursoRepository.findElectivasProgramadas(7L, PROGRAMA)).thenReturn(List.of(cursoElectiva(5L, 50)));
         ElectivaProgramadaDto.ListaResponse escogida = service.listar(PROGRAMA);
-        assertTrue(escogida.pendientesObligatorias().isEmpty());
+        assertEquals(1, escogida.pendientesObligatorias().size());
+        assertEquals("ELE-PROF-COMPLEMENTARIA", escogida.pendientesObligatorias().get(0).codeEspacio());
 
-        // Al pasar a un nuevo período vigente (8L) con cohorte confirmada y sin cursos programados, vuelve a quedar limpia y pendiente.
+        // Al pasar a un nuevo período vigente (8L) con cohorte confirmada y sin cursos programados, vuelven a quedar pendientes.
         PeriodoAcademico nuevoPeriodo = PeriodoAcademico.builder().id(8L).estado("VIGENTE").vigente(true)
                 .plazoCoordinadorInicio(Instant.now().minusSeconds(3600))
                 .plazoCoordinadorFin(Instant.now().plusSeconds(3600)).build();
@@ -735,8 +761,7 @@ class ElectivaProgramadaServiceTest {
 
         ElectivaProgramadaDto.ListaResponse nuevoSemestre = service.listar(PROGRAMA);
         assertTrue(nuevoSemestre.electivas().isEmpty());
-        assertEquals(1, nuevoSemestre.pendientesObligatorias().size());
-        assertEquals(ESPACIO, nuevoSemestre.pendientesObligatorias().get(0).codeEspacio());
+        assertEquals(2, nuevoSemestre.pendientesObligatorias().size());
     }
 
     @Test
