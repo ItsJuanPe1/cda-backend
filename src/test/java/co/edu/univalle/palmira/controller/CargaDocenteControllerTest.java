@@ -58,7 +58,8 @@ class CargaDocenteControllerTest {
 
     private void detalleDe15Horas() {
         when(cargaDocenteService.consultar(anyLong(), anyLong())).thenReturn(
-                new CargaDocenteDto.Detalle(12L, 5L, 15, 20, 5, List.of(), 0));
+                new CargaDocenteDto.Detalle(12L, 5L, java.math.BigDecimal.valueOf(15), 20,
+                        java.math.BigDecimal.valueOf(5), List.of(), java.math.BigDecimal.ZERO));
     }
 
     @Test
@@ -85,7 +86,8 @@ class CargaDocenteControllerTest {
     @Test
     void coordinador_listaPorPeriodo_200() throws Exception {
         when(cargaDocenteService.listarPorPeriodo(5L)).thenReturn(
-                List.of(new CargaDocenteDto.Resumen(12L, 15, 20, 5, 0)));
+                List.of(new CargaDocenteDto.Resumen(12L, java.math.BigDecimal.valueOf(15), 20,
+                        java.math.BigDecimal.valueOf(5), 0)));
 
         mockMvc.perform(get("/api/carga/docentes").param("periodoId", "5")
                         .header("Authorization", "Bearer " + token("ROLE_COORDINADOR")))

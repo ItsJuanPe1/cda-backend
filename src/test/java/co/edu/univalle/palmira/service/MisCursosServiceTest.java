@@ -62,7 +62,7 @@ class MisCursosServiceTest {
                 .id(id)
                 .programa(Programa.builder().codeProgram("0000").nameProgram(programa).build())
                 .asignatura(Asignatura.builder().codeCourse(codeCourse).nameCourse("X")
-                        .horasSemanales(horas).build())
+                        .horasSemanales(horas != null ? java.math.BigDecimal.valueOf(horas) : null).build())
                 .nombreAsignatura("Asignatura " + codeCourse)
                 .grupo(grupo)
                 .jornada(jornada)
@@ -83,9 +83,9 @@ class MisCursosServiceTest {
         assertEquals("DIURNA", r.cursos().get(0).jornada());
         assertEquals("710030C-51", r.cursos().get(1).codigoGrupo());
         assertEquals("NOCTURNA", r.cursos().get(1).jornada());
-        assertEquals(10, r.totalHoras());
+        assertEquals(0, java.math.BigDecimal.TEN.compareTo(r.totalHoras()));
         assertEquals(20, r.limite());
-        assertEquals(10, r.disponibles());
+        assertEquals(0, java.math.BigDecimal.TEN.compareTo(r.disponibles()));
         assertEquals(PERIODO, r.periodo().id());
         assertEquals("2026-2", r.periodo().nombre());
     }
@@ -108,10 +108,10 @@ class MisCursosServiceTest {
 
         MisCursosDto.Respuesta r = service.consultar(CORREO);
 
-        assertEquals(0, r.cursos().get(0).horas());
+        assertEquals(0, java.math.BigDecimal.ZERO.compareTo(r.cursos().get(0).horas()));
         assertTrue(r.cursos().get(0).sinHoras());
         assertFalse(r.cursos().get(1).sinHoras());
-        assertEquals(5, r.totalHoras());
+        assertEquals(0, java.math.BigDecimal.valueOf(5).compareTo(r.totalHoras()));
     }
 
     @Test
@@ -121,8 +121,8 @@ class MisCursosServiceTest {
         MisCursosDto.Respuesta r = service.consultar(CORREO);
 
         assertTrue(r.cursos().isEmpty());
-        assertEquals(0, r.totalHoras());
-        assertEquals(20, r.disponibles());
+        assertEquals(0, java.math.BigDecimal.ZERO.compareTo(r.totalHoras()));
+        assertEquals(0, java.math.BigDecimal.valueOf(20).compareTo(r.disponibles()));
     }
 
     @Test
@@ -133,7 +133,7 @@ class MisCursosServiceTest {
 
         assertNull(r.periodo());
         assertTrue(r.cursos().isEmpty());
-        assertEquals(0, r.totalHoras());
+        assertEquals(0, java.math.BigDecimal.ZERO.compareTo(r.totalHoras()));
         verifyNoInteractions(cursoRepository);
     }
 

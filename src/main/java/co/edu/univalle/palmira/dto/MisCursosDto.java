@@ -2,6 +2,7 @@ package co.edu.univalle.palmira.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /** HU: el docente consulta los cursos que tiene asignados en el período vigente. */
@@ -17,13 +18,13 @@ public class MisCursosDto {
             @JsonProperty("nombre_asignatura") String nombreAsignatura,
             @JsonProperty("nombre_programa") String nombrePrograma,
             @JsonProperty("jornada") String jornada,
-            @JsonProperty("horas") int horas,
+            @JsonProperty("horas") BigDecimal horas,
             @JsonProperty("sin_horas") boolean sinHoras) {}
 
     public record Respuesta(
             @JsonProperty("periodo") Periodo periodo,
-            @JsonProperty("total_horas") int totalHoras,
+            @JsonProperty("total_horas") BigDecimal totalHoras,
             @JsonProperty("limite") int limite,
-            @JsonProperty("disponibles") int disponibles,
+            @JsonProperty("disponibles") BigDecimal disponibles,
             @JsonProperty("cursos") List<Curso> cursos) {}
 }

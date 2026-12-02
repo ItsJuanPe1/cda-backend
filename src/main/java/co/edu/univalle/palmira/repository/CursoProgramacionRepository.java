@@ -110,9 +110,9 @@ public interface CursoProgramacionRepository extends JpaRepository<CursoPrograma
            "WHERE c.docente.id = :docenteId AND c.periodo.id = :periodoId " +
            "AND c.estado <> 'EXCLUIDO' " +
            "AND c.id <> :cursoIdExcluido")
-    Long sumarHorasExcluyendo(@Param("docenteId") Long docenteId,
-                              @Param("periodoId") Long periodoId,
-                              @Param("cursoIdExcluido") Long cursoIdExcluido);
+    java.math.BigDecimal sumarHorasExcluyendo(@Param("docenteId") Long docenteId,
+                                              @Param("periodoId") Long periodoId,
+                                              @Param("cursoIdExcluido") Long cursoIdExcluido);
 
     @Query("SELECT c.docente.id, COALESCE(SUM(a.horasSemanales), 0), " +
            "SUM(CASE WHEN a.horasSemanales IS NULL THEN 1 ELSE 0 END) " +

@@ -3,6 +3,7 @@ package co.edu.univalle.palmira.dto;
 import co.edu.univalle.palmira.model.enums.Jornada;
 import lombok.*;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
@@ -55,7 +56,7 @@ public class ProgramacionDto {
         private String nombreAsignatura;
         private Integer credits;
         /** Horas semanales requeridas para elegir docente, sin planificar horarios. */
-        private Integer horasSemanales;
+        private BigDecimal horasSemanales;
         private Integer semestre;
         private Jornada jornada;
         private String numeroResolucion;
@@ -165,4 +166,15 @@ public class ProgramacionDto {
         private java.time.LocalTime horaFin2;
         private String horario;
     }
+
+    /** Solicitud para agregar un curso manual a la programación de un período sin modificar la malla. */
+    public record CrearCursoManualRequest(
+            Long periodoId,
+            String codeProgram,
+            String codeCourse,
+            Integer semestre,
+            String jornada,
+            Integer cupos,
+            String justificacion
+    ) {}
 }

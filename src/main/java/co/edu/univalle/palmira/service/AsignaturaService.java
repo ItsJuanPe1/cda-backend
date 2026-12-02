@@ -76,7 +76,9 @@ public class AsignaturaService {
                 .codigoEscuela(codigoEscuela)
                 .facultad(request.facultad() != null ? request.facultad().trim() : null)
                 .idFacultad(request.idFacultad())
-                .horasSemanales(request.horasSemanales() != null ? Math.max(0, request.horasSemanales()) : 0)
+                .horasSemanales(request.horasSemanales() != null
+                        ? request.horasSemanales().max(java.math.BigDecimal.ZERO)
+                        : java.math.BigDecimal.ZERO)
                 .build();
 
         return toResponse(asignaturaRepository.save(asignatura));

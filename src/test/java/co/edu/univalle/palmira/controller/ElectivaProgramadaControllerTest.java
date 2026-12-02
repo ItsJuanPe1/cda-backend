@@ -70,7 +70,7 @@ class ElectivaProgramadaControllerTest {
     private ElectivaProgramadaDto.Response respuesta() {
         return new ElectivaProgramadaDto.Response(100L, "2135-DIU", "ELE-PROF-I", "Electiva Profesional I", 4,
                 "750022C", "Inteligencia artificial", 50, "750022C-50", 30, Jornada.DIURNA, null, null,
-                0, true, ElectivaProgramadaService.ALERTA_SIN_DOCENTES, 4);
+                0, true, ElectivaProgramadaService.ALERTA_SIN_DOCENTES, java.math.BigDecimal.valueOf(4));
     }
 
     @Test

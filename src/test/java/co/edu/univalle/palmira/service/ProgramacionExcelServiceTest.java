@@ -37,7 +37,7 @@ class ProgramacionExcelServiceTest {
         Asignatura asig1 = Asignatura.builder()
                 .codeCourse("750001M")
                 .nameCourse("Fundamentos de Programación")
-                .horasSemanales(4)
+                .horasSemanales(java.math.BigDecimal.valueOf(4))
                 .build();
 
         Docente doc1 = Docente.builder()

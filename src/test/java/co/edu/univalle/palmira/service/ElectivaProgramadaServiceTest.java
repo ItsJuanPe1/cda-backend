@@ -593,17 +593,17 @@ class ElectivaProgramadaServiceTest {
     }
 
     @Test
-    void propuesta_yaProgramadaEnElPeriodo_enCualquierPrograma_409() {
+    void propuesta_yaProgramadaEnElPeriodo_enOtroPrograma_creaNuevoGrupoConsecutivo() {
         conComplementaria();
         Programa otro = Programa.builder().codeProgram("3751-DIU").nameProgram("Industrial").build();
         CursoProgramacion existente = CursoProgramacion.builder().id(9L).periodo(periodo).programa(otro)
                 .asignatura(comp).semestre(0).jornada(Jornada.NOCTURNA).numeroResolucion("R-9").grupo(50)
                 .estado(CursoProgramacion.ESTADO_PROGRAMADO).codeCourseEspacio("COMPLEMENTARIA").build();
-        when(cursoRepository.findByPeriodoAndAsignatura(7L, COMPLEMENTARIA)).thenReturn(List.of(existente));
+        when(cursoRepository.findByPeriodoAndAsignaturaForUpdate(7L, COMPLEMENTARIA)).thenReturn(List.of(existente));
 
-        ConflictException ex = assertThrows(ConflictException.class, () -> service.crear(propuesta("DIURNA")));
-        assertEquals(ElectivaProgramadaService.MSG_COMPLEMENTARIA_REPETIDA, ex.getMessage());
-        verify(cursoRepository, never()).save(any());
+        ElectivaProgramadaDto.Response r = service.crear(propuesta("DIURNA"));
+        assertEquals(51, r.grupo());
+        verify(cursoRepository).save(any());
     }
 
     @Test
@@ -612,8 +612,9 @@ class ElectivaProgramadaServiceTest {
         CursoProgramacion excluida = CursoProgramacion.builder().id(9L).periodo(periodo).programa(programa)
                 .asignatura(comp).semestre(0).jornada(Jornada.DIURNA).numeroResolucion("R-9")
                 .estado(CursoProgramacion.ESTADO_EXCLUIDO).codeCourseEspacio("COMPLEMENTARIA").build();
-        when(cursoRepository.findByPeriodoAndAsignatura(7L, COMPLEMENTARIA)).thenReturn(List.of(excluida));
-        assertDoesNotThrow(() -> service.crear(propuesta("DIURNA")));
+        when(cursoRepository.findByPeriodoAndAsignaturaForUpdate(7L, COMPLEMENTARIA)).thenReturn(List.of(excluida));
+        ElectivaProgramadaDto.Response r = assertDoesNotThrow(() -> service.crear(propuesta("DIURNA")));
+        assertEquals(50, r.grupo());
     }
 
     @Test
@@ -648,7 +649,6 @@ class ElectivaProgramadaServiceTest {
         Asignatura otra = Asignatura.builder().codeCourse("204200C").nameCourse("Ética").credits(2)
                 .isElective(true).esComplementaria(true).idFacultad(2).activo(true).build();
         when(asignaturaRepository.findById("204200C")).thenReturn(Optional.of(otra));
-        when(cursoRepository.findByPeriodoAndAsignatura(7L, "204200C")).thenReturn(List.of());
         when(cursoRepository.findByPeriodoAndAsignaturaForUpdate(7L, "204200C")).thenReturn(List.of());
         service.crear(propuesta("DIURNA"));
         assertDoesNotThrow(() -> service.crear(new ElectivaProgramadaDto.CrearRequest(
