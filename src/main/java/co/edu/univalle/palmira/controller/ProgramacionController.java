@@ -194,6 +194,14 @@ public class ProgramacionController {
                 .body(programacionService.crearCursoManual(request));
     }
 
+    @DeleteMapping("/cursos/{id}")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
+    @Operation(summary = "Eliminar definitivamente un curso sin docente y renumerar grupos")
+    public ResponseEntity<Void> eliminarCurso(@PathVariable("id") Long id) {
+        programacionService.eliminarCurso(id);
+        return ResponseEntity.noContent().build();
+    }
+
     /**
      * Asigna o desasigna un docente a un curso específico por su identificador.
      * Permite especificar franja en un único día o dividida en dos días de clase.

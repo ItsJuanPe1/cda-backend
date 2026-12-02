@@ -122,4 +122,31 @@ class ProgramacionServiceManualTest {
                 new ProgramacionDto.CrearCursoManualRequest(10L, "3461-DIU", "402222M", 9, "DIURNA", 20, null)));
         verify(cursoRepository, never()).save(any());
     }
+
+    @Test
+    void eliminarCurso_sinDocente_eliminaYRegistraBitacora() {
+        CursoProgramacion c = CursoProgramacion.builder()
+                .id(501L).periodo(periodo).programa(programa).asignatura(asignatura)
+                .semestre(9).jornada(Jornada.DIURNA).grupo(50)
+                .estado(CursoProgramacion.ESTADO_PROGRAMADO).build();
+        when(cursoRepository.findByIdWithDetails(501L)).thenReturn(Optional.of(c));
+        when(cursoRepository.findByPeriodoAndAsignaturaForUpdate(10L, "402222M")).thenReturn(List.of());
+
+        assertDoesNotThrow(() -> service.eliminarCurso(501L));
+
+        verify(cursoRepository).delete(c);
+        verify(bitacoraService).registrar(eq(AccionBitacora.ELIMINAR), eq("CURSO"), eq("501"), eq(10L), anyMap(), anyMap());
+    }
+
+    @Test
+    void eliminarCurso_conDocente_lanza409() {
+        co.edu.univalle.palmira.model.entity.Docente doc = co.edu.univalle.palmira.model.entity.Docente.builder().id(1L).build();
+        CursoProgramacion c = CursoProgramacion.builder()
+                .id(502L).periodo(periodo).programa(programa).asignatura(asignatura)
+                .docente(doc).grupo(50).estado(CursoProgramacion.ESTADO_ASIGNADO).build();
+        when(cursoRepository.findByIdWithDetails(502L)).thenReturn(Optional.of(c));
+
+        assertThrows(ConflictException.class, () -> service.eliminarCurso(502L));
+        verify(cursoRepository, never()).delete(any());
+    }
 }

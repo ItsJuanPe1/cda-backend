@@ -1325,6 +1325,42 @@ public class ProgramacionService {
     }
 
     /**
+     * Elimina definitivamente un curso de la programación cuando aún no tiene docente
+     * asignado (útil para revertir cursos manuales o excluidos creados por error)
+     * y renumera los grupos restantes de la asignatura en el período.
+     */
+    @Transactional
+    public void eliminarCurso(Long cursoId) {
+        CursoProgramacion curso = cursoRepository.findByIdWithDetails(cursoId)
+                .orElseThrow(() -> new ResourceNotFoundException(MSG_CURSO_NO_ENCONTRADO));
+        if ("HISTORIAL".equalsIgnoreCase(curso.getPeriodo().getEstado())) {
+            throw new ConflictException("No se pueden eliminar cursos de un período en historial");
+        }
+        if (curso.getDocente() != null) {
+            throw new ConflictException("Debe desasignar el docente antes de eliminar el curso");
+        }
+
+        Long periodoId = curso.getPeriodo().getId();
+        String codeCourse = curso.getAsignatura().getCodeCourse();
+        Map<String, Object> anterior = new LinkedHashMap<>();
+        anterior.put("cursoId", curso.getId());
+        anterior.put("codeProgram", curso.getPrograma().getCodeProgram());
+        anterior.put("codeCourse", codeCourse);
+        anterior.put("semestre", curso.getSemestre());
+        anterior.put("jornada", curso.getJornada() != null ? curso.getJornada().name() : null);
+        anterior.put("grupo", curso.getGrupo());
+        anterior.put("estado", curso.getEstado());
+
+        cursoRepository.delete(curso);
+        cursoRepository.flush();
+
+        bitacoraService.registrar(AccionBitacora.ELIMINAR, ENTIDAD_CURSO,
+                String.valueOf(cursoId), periodoId, anterior, Map.of("eliminado", true));
+
+        renumerarGrupos(periodoId, codeCourse);
+    }
+
+    /**
      * ELE-PROF-I → «Electiva Profesional I»; null si el curso no ocupa un espacio
      * de electiva.
      */
