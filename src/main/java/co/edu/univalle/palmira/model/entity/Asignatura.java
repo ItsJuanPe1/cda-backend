@@ -3,6 +3,8 @@ package co.edu.univalle.palmira.model.entity;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.math.BigDecimal;
+
 @Entity
 @Table(name = "asignaturas")
 @Getter
@@ -46,9 +48,9 @@ public class Asignatura {
     @Builder.Default
     private Boolean activo = true;
 
-    /** Carga docente: horas semanales de la asignatura; null hasta que el admin las defina. */
-    @Column(name = "horas_semanales")
-    private Integer horasSemanales;
+    /** Carga docente: horas semanales de la asignatura (acepta decimales, p. ej. 4.5, 4.8, 5.5); null hasta que el admin las defina. */
+    @Column(name = "horas_semanales", precision = 4, scale = 1)
+    private BigDecimal horasSemanales;
 
     /** Campos transitorios derivados de la escuela para compatibilidad con DTOs y pruebas. */
     @Transient

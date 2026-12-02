@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -68,7 +69,9 @@ public class CargaDocenteService {
         java.util.Set<String> permitidos = alcance.admin() ? java.util.Set.of() : accesoProgramaService.programasPermitidos();
 
         List<CursoProgramacion> cursos = cursoRepository.findByDocenteYPeriodo(docenteId, periodoId);
-        int total = cursos.stream().mapToInt(CargaDocenteService::horasDe).sum();
+        BigDecimal total = cursos.stream()
+                .map(CargaDocenteService::horasDe)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         List<CargaDocenteDto.CursoCarga> visibles = cursos.stream()
                 .filter(c -> {
@@ -83,11 +86,14 @@ public class CargaDocenteService {
                 })
                 .map(CargaDocenteService::toCursoCarga)
                 .toList();
-        int horasVisibles = visibles.stream().mapToInt(CargaDocenteDto.CursoCarga::horas).sum();
+        BigDecimal horasVisibles = visibles.stream()
+                .map(CargaDocenteDto.CursoCarga::horas)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         int limite = cargaProperties.getMaxHorasDocente();
+        BigDecimal limiteBd = BigDecimal.valueOf(limite);
         return new CargaDocenteDto.Detalle(docenteId, periodoId, total, limite,
-                Math.max(0, limite - total), visibles, total - horasVisibles);
+                limiteBd.subtract(total).max(BigDecimal.ZERO), visibles, total.subtract(horasVisibles));
     }
 
     /**
@@ -103,11 +109,12 @@ public class CargaDocenteService {
             throw new ResourceNotFoundException("Periodo academico no encontrado con ID: " + periodoId);
         }
         int limite = cargaProperties.getMaxHorasDocente();
+        BigDecimal limiteBd = BigDecimal.valueOf(limite);
         return cursoRepository.totalesPorDocente(periodoId).stream()
                 .map(row -> {
-                    int total = ((Number) row[1]).intValue();
+                    BigDecimal total = toBigDecimal(row[1]);
                     return new CargaDocenteDto.Resumen(((Number) row[0]).longValue(), total, limite,
-                            Math.max(0, limite - total), ((Number) row[2]).intValue());
+                            limiteBd.subtract(total).max(BigDecimal.ZERO), ((Number) row[2]).intValue());
                 })
                 .toList();
     }
@@ -125,15 +132,25 @@ public class CargaDocenteService {
      * @throws ConflictException si el total acumulado supera el límite de horas
      */
     @Transactional(readOnly = true)
-    public void validar(Long docenteId, Long periodoId, Long cursoId, int horasCurso) {
-        long actual = cursoRepository.sumarHorasExcluyendo(docenteId, periodoId,
+    public void validar(Long docenteId, Long periodoId, Long cursoId, BigDecimal horasCurso) {
+        BigDecimal actual = cursoRepository.sumarHorasExcluyendo(docenteId, periodoId,
                 cursoId != null ? cursoId : SIN_CURSO);
-        int limite = cargaProperties.getMaxHorasDocente();
-        if (actual + horasCurso > limite) {
-            throw new ConflictException(String.format(
-                    "El docente ya tiene %d h en este período; este curso suma %d h (límite %d h)",
-                    actual, horasCurso, limite));
+        if (actual == null) {
+            actual = BigDecimal.ZERO;
         }
+        BigDecimal horas = horasCurso != null ? horasCurso : BigDecimal.ZERO;
+        int limite = cargaProperties.getMaxHorasDocente();
+        if (actual.add(horas).compareTo(BigDecimal.valueOf(limite)) > 0) {
+            throw new ConflictException(String.format(
+                    "El docente ya tiene %s h en este período; este curso suma %s h (límite %d h)",
+                    formatearHoras(actual), formatearHoras(horas), limite));
+        }
+    }
+
+    /** Sobrecarga de compatibilidad para llamadas con horas enteras. */
+    @Transactional(readOnly = true)
+    public void validar(Long docenteId, Long periodoId, Long cursoId, int horasCurso) {
+        validar(docenteId, periodoId, cursoId, BigDecimal.valueOf(horasCurso));
     }
 
     private void validarExistencia(Long docenteId, Long periodoId) {
@@ -145,9 +162,27 @@ public class CargaDocenteService {
         }
     }
 
-    private static int horasDe(CursoProgramacion c) {
-        Integer h = c.getAsignatura().getHorasSemanales();
-        return h != null ? h : 0;
+    private static BigDecimal horasDe(CursoProgramacion c) {
+        BigDecimal h = c.getAsignatura().getHorasSemanales();
+        return h != null ? h : BigDecimal.ZERO;
+    }
+
+    private static BigDecimal toBigDecimal(Object value) {
+        if (value == null) {
+            return BigDecimal.ZERO;
+        }
+        if (value instanceof BigDecimal bd) {
+            return bd;
+        }
+        return BigDecimal.valueOf(((Number) value).doubleValue());
+    }
+
+    public static String formatearHoras(BigDecimal horas) {
+        if (horas == null) {
+            return "0";
+        }
+        BigDecimal normalizado = horas.stripTrailingZeros();
+        return normalizado.scale() < 0 ? normalizado.setScale(0).toPlainString() : normalizado.toPlainString();
     }
 
     private static CargaDocenteDto.CursoCarga toCursoCarga(CursoProgramacion c) {

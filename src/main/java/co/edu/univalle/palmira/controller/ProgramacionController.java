@@ -182,6 +182,19 @@ public class ProgramacionController {
     }
 
     /**
+     * Agrega manualmente un curso (o grupo adicional consecutivo 50, 51, ...) a la programación
+     * de un período sin modificar la malla curricular del programa.
+     */
+    @PostMapping("/cursos")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
+    @Operation(summary = "Agregar un curso manual o grupo adicional a la programación del período")
+    public ResponseEntity<ProgramacionDto.CursoResponse> crearCursoManual(
+            @RequestBody ProgramacionDto.CrearCursoManualRequest request) {
+        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED)
+                .body(programacionService.crearCursoManual(request));
+    }
+
+    /**
      * Asigna o desasigna un docente a un curso específico por su identificador.
      * Permite especificar franja en un único día o dividida en dos días de clase.
      *

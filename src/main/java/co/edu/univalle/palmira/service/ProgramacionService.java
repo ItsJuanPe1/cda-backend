@@ -970,10 +970,14 @@ public class ProgramacionService {
             if (Boolean.FALSE.equals(docente.getEstado())) {
                 throw new BadRequestException("El docente seleccionado está inactivo");
             }
-            Integer horas = curso.getAsignatura().getHorasSemanales();
+            java.math.BigDecimal horas = curso.getAsignatura().getHorasSemanales();
             if (horas == null) {
                 throw new BadRequestException(MSG_ASIGNATURA_SIN_HORAS);
             }
+            long horasTotalMin = horas.multiply(java.math.BigDecimal.valueOf(60))
+                    .setScale(0, java.math.RoundingMode.HALF_UP)
+                    .longValue();
+            String horasTexto = CargaDocenteService.formatearHoras(horas);
 
             List<DisponibilidadDocente> franjas = disponibilidadDocenteRepository
                     .findAllByDocenteIdAndPeriodoIdOrderByDiaAscHoraInicioAsc(
@@ -989,7 +993,7 @@ public class ProgramacionService {
                     && !esHorarioDividido;
 
             if (esHorarioDividido) {
-                if (horas < 3) {
+                if (horas.compareTo(java.math.BigDecimal.valueOf(3)) < 0) {
                     throw new BadRequestException(
                             "Solo las asignaturas de 3 o más horas semanales pueden dividirse en 2 días");
                 }
@@ -1003,18 +1007,18 @@ public class ProgramacionService {
                 long duracionMin1 = java.time.Duration.between(horaInicio, horaFin).toMinutes();
                 long duracionMin2 = java.time.Duration.between(horaInicio2, horaFin2).toMinutes();
                 long duracionTotalMin = duracionMin1 + duracionMin2;
-                long mitadMin = horas * 30L;
+                long mitadMin = Math.round(horasTotalMin / 2.0);
 
                 if (duracionMin1 != mitadMin || duracionMin2 != mitadMin) {
                     throw new BadRequestException(String.format(
-                            "Al dividir un curso de %d horas en 2 días, cada sesión debe ser de la mitad (%.1f h)",
-                            horas, mitadMin / 60.0));
+                            "Al dividir un curso de %s horas en 2 días, cada sesión debe ser de la mitad (%.1f h)",
+                            horasTexto, mitadMin / 60.0));
                 }
 
-                if (duracionTotalMin < horas * 60L) {
+                if (duracionTotalMin < horasTotalMin) {
                     throw new BadRequestException(String.format(
-                            "Las sesiones seleccionadas deben cubrir las %d horas presenciales del curso (tienen %.1f h)",
-                            horas, duracionTotalMin / 60.0));
+                            "Las sesiones seleccionadas deben cubrir las %s horas presenciales del curso (tienen %.1f h)",
+                            horasTexto, duracionTotalMin / 60.0));
                 }
 
                 boolean dentroDeDisponibilidad1 = franjas.stream().anyMatch(f -> f.getDia().equals(dia)
@@ -1049,10 +1053,10 @@ public class ProgramacionService {
                     throw new BadRequestException("La hora de fin debe ser posterior a la hora de inicio");
                 }
                 long duracionMin = java.time.Duration.between(horaInicio, horaFin).toMinutes();
-                if (duracionMin < horas * 60L) {
+                if (duracionMin < horasTotalMin) {
                     throw new BadRequestException(String.format(
-                            "La franja horaria seleccionada debe cubrir al menos las %d horas presenciales del curso (tiene %.1f h)",
-                            horas, duracionMin / 60.0));
+                            "La franja horaria seleccionada debe cubrir al menos las %s horas presenciales del curso (tiene %.1f h)",
+                            horasTexto, duracionMin / 60.0));
                 }
                 boolean dentroDeDisponibilidad = franjas.stream().anyMatch(f -> f.getDia().equals(dia)
                         && !f.getHoraInicio().isAfter(horaInicio)
@@ -1081,13 +1085,19 @@ public class ProgramacionService {
                     }
                 }
             }
-            long horasYaAsignadas = cursoRepository.sumarHorasExcluyendo(
+            java.math.BigDecimal horasYaAsignadas = cursoRepository.sumarHorasExcluyendo(
                     idDocente, curso.getPeriodo().getId(), curso.getId());
-            long minutosRestantes = minutosDisponibles - horasYaAsignadas * 60L;
-            if (minutosRestantes < horas * 60L) {
+            if (horasYaAsignadas == null) {
+                horasYaAsignadas = java.math.BigDecimal.ZERO;
+            }
+            long minutosYaAsignados = horasYaAsignadas.multiply(java.math.BigDecimal.valueOf(60))
+                    .setScale(0, java.math.RoundingMode.HALF_UP)
+                    .longValue();
+            long minutosRestantes = minutosDisponibles - minutosYaAsignados;
+            if (minutosRestantes < horasTotalMin) {
                 throw new ConflictException(String.format(
-                        "El docente tiene %.2f h disponibles, %d h ya asignadas y necesita %d h para esta materia",
-                        minutosDisponibles / 60.0, horasYaAsignadas, horas));
+                        "El docente tiene %.2f h disponibles, %s h ya asignadas y necesita %s h para esta materia",
+                        minutosDisponibles / 60.0, CargaDocenteService.formatearHoras(horasYaAsignadas), horasTexto));
             }
 
             // La carga se valida para cualquier fila de docentes.id, sin importar el rol en
@@ -1194,6 +1204,124 @@ public class ProgramacionService {
                         + otro.getNombreAsignatura() + ": " + otro.getHorario() + ")");
             }
         }
+    }
+
+    /**
+     * Agrega manualmente un curso (grupo nuevo consecutivo 50, 51, ...) a la programación
+     * de un período sin modificar la malla curricular del programa.
+     * Sirve tanto para abrir grupos adicionales de una materia ya programada como para
+     * programar una asignatura puntual en un semestre determinado.
+     */
+    @Transactional
+    public ProgramacionDto.CursoResponse crearCursoManual(ProgramacionDto.CrearCursoManualRequest request) {
+        if (request == null || request.periodoId() == null
+                || request.codeProgram() == null || request.codeProgram().isBlank()
+                || request.codeCourse() == null || request.codeCourse().isBlank()
+                || request.semestre() == null) {
+            throw new BadRequestException("Debe indicar período, programa, asignatura y semestre");
+        }
+
+        PeriodoAcademico periodo = periodoRepository.findById(request.periodoId())
+                .orElseThrow(() -> new ResourceNotFoundException("Período académico no encontrado"));
+        if ("HISTORIAL".equalsIgnoreCase(periodo.getEstado())) {
+            throw new ConflictException("No se pueden agregar cursos a un período en historial");
+        }
+
+        String codeProgram = request.codeProgram().trim().toUpperCase();
+        Programa programa = programaRepository.findById(codeProgram)
+                .orElseThrow(() -> new ResourceNotFoundException("Programa no encontrado: " + codeProgram));
+
+        String codeCourse = request.codeCourse().trim().toUpperCase();
+        Asignatura asignatura = asignaturaRepository.findById(codeCourse)
+                .orElseThrow(() -> new ResourceNotFoundException("Asignatura no encontrada: " + codeCourse));
+        if (Boolean.FALSE.equals(asignatura.getActivo())) {
+            throw new BadRequestException("La asignatura seleccionada está inactiva en el catálogo");
+        }
+
+        int maxSemestre = programa.getNumeroSemestre() != null ? programa.getNumeroSemestre() : 20;
+        if (request.semestre() < 1 || request.semestre() > maxSemestre) {
+            throw new BadRequestException("El semestre debe estar entre 1 y " + maxSemestre);
+        }
+
+        Jornada jornada;
+        if (request.jornada() != null && !request.jornada().isBlank()) {
+            try {
+                jornada = Jornada.valueOf(request.jornada().trim().toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new BadRequestException("La jornada debe ser DIURNA o NOCTURNA");
+            }
+            if (jornada == Jornada.AMBAS) {
+                throw new BadRequestException("La jornada del curso debe ser DIURNA o NOCTURNA");
+            }
+        } else if (programa.getJornada() != null && programa.getJornada() != Jornada.AMBAS) {
+            jornada = programa.getJornada();
+        } else {
+            throw new BadRequestException("Debe indicar la jornada (DIURNA o NOCTURNA)");
+        }
+
+        Integer cupos = request.cupos();
+        if (cupos != null) {
+            int maxCupos = cuposProperties.getMaxPorGrupo();
+            if (cupos < 1) {
+                throw new BadRequestException(MSG_CUPO_INVALIDO);
+            }
+            if (cupos > maxCupos) {
+                throw new BadRequestException(String.format(MSG_CUPO_EXCEDE_MAX, maxCupos));
+            }
+        }
+
+        String justificacion = request.justificacion() != null ? request.justificacion().trim() : null;
+        if (justificacion != null && justificacion.length() > MAX_JUSTIFICACION) {
+            throw new BadRequestException(MSG_JUSTIFICACION_LARGA);
+        }
+
+        String resolucion = cohorteRepository.findByPeriodoIdAndCodeProgram(periodo.getId(), codeProgram).stream()
+                .filter(c -> Boolean.TRUE.equals(c.getConfirmada()) && c.getNumeroResolucion() != null)
+                .filter(c -> Objects.equals(c.getSemestre(), request.semestre()) && c.getJornada() == jornada)
+                .findFirst()
+                .map(CohortePeriodo::getNumeroResolucion)
+                .orElseGet(() -> programa.getNumeroResolucion() != null && !programa.getNumeroResolucion().isBlank()
+                        ? programa.getNumeroResolucion()
+                        : "N/A");
+
+        int siguienteGrupo = cursoRepository.findByPeriodoAndAsignaturaForUpdate(periodo.getId(), codeCourse).stream()
+                .filter(c -> !c.isExcluido() && c.getGrupo() != null)
+                .mapToInt(CursoProgramacion::getGrupo)
+                .max()
+                .orElse(49) + 1;
+
+        CursoProgramacion curso = CursoProgramacion.builder()
+                .periodo(periodo)
+                .programa(programa)
+                .asignatura(asignatura)
+                .semestre(request.semestre())
+                .jornada(jornada)
+                .numeroResolucion(resolucion)
+                .grupo(siguienteGrupo)
+                .cupos(cupos)
+                .credits(asignatura.getCredits() != null ? asignatura.getCredits() : 0)
+                .nombreAsignatura(asignatura.getNameCourse())
+                .estado(CursoProgramacion.ESTADO_PROGRAMADO)
+                .build();
+
+        CursoProgramacion guardado = cursoRepository.save(curso);
+
+        Map<String, Object> nuevo = new LinkedHashMap<>();
+        nuevo.put("cursoId", guardado.getId());
+        nuevo.put("codeProgram", codeProgram);
+        nuevo.put("codeCourse", codeCourse);
+        nuevo.put("semestre", guardado.getSemestre());
+        nuevo.put("jornada", jornada.name());
+        nuevo.put("grupo", siguienteGrupo);
+        nuevo.put("cupos", cupos);
+        nuevo.put("manual", true);
+        if (justificacion != null && !justificacion.isBlank()) {
+            nuevo.put("justificacion", justificacion);
+        }
+        bitacoraService.registrar(AccionBitacora.CREAR, ENTIDAD_CURSO,
+                String.valueOf(guardado.getId()), periodo.getId(), null, nuevo);
+
+        return toResponse(guardado, null);
     }
 
     /**

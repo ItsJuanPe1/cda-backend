@@ -69,8 +69,9 @@ class MisCursosControllerTest {
 
     private void respuestaDe10Horas() {
         when(misCursosService.consultar(anyString())).thenReturn(new MisCursosDto.Respuesta(
-                new MisCursosDto.Periodo(9L, "2026-2"), 10, 20, 10,
-                List.of(new MisCursosDto.Curso(1L, "710022C-50", "Cálculo", "Ingeniería", "DIURNA", 10, false))));
+                new MisCursosDto.Periodo(9L, "2026-2"), java.math.BigDecimal.TEN, 20, java.math.BigDecimal.TEN,
+                List.of(new MisCursosDto.Curso(1L, "710022C-50", "Cálculo", "Ingeniería", "DIURNA",
+                        java.math.BigDecimal.TEN, false))));
     }
 
     @Test

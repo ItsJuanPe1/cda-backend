@@ -196,7 +196,8 @@ public class ElectivaProgramadaService {
 
     /**
      * Complementaria que propone el coordinador: no ocupa un espacio de la malla ni tiene semestre
-     * (SEMESTRE_PROPUESTA), y se programa una sola vez en todo el período. La jornada la elige quien propone.
+     * (SEMESTRE_PROPUESTA). Si se vuelve a proponer en el período, se crea un nuevo grupo consecutivo
+     * (50, 51, ...). La jornada la elige quien propone.
      */
     private ElectivaProgramadaDto.Response crearPropuesta(String codeProgram, String codeCourse,
                                                           ElectivaProgramadaDto.CrearRequest request) {
@@ -430,11 +431,8 @@ public class ElectivaProgramadaService {
     private void exigirNoRepetida(Long periodoId, Asignatura asignatura, String codeProgram,
                                   Jornada jornada, Long cursoIgnorado, boolean propuesta) {
         if (propuesta && Boolean.TRUE.equals(asignatura.getEsComplementaria())) {
-            // La complementaria general se propone una sola vez en todo el período (cualquier programa y jornada).
-            // La del semestre 1 de la malla no cuenta: cada programa la programa en su espacio.
-            if (complementariaProgramada(periodoId, asignatura.getCodeCourse(), cursoIgnorado)) {
-                throw new ConflictException(MSG_COMPLEMENTARIA_REPETIDA);
-            }
+            // Las complementarias propuestas pueden repetirse en el período: cada propuesta crea
+            // un nuevo grupo consecutivo (50, 51, ...) mediante siguienteGrupo().
             return;
         }
         boolean repetida = cursoRepository.findByPeriodoAndAsignatura(periodoId, asignatura.getCodeCourse()).stream()
@@ -447,21 +445,15 @@ public class ElectivaProgramadaService {
         }
     }
 
-    private boolean complementariaProgramada(Long periodoId, String codeCourse, Long cursoIgnorado) {
-        return cursoRepository.findByPeriodoAndAsignatura(periodoId, codeCourse).stream()
-                .filter(c -> !c.isExcluido())
-                .filter(c -> esPropuesta(c.getCodeCourseEspacio()))
-                .anyMatch(c -> cursoIgnorado == null || !cursoIgnorado.equals(c.getId()));
-    }
-
-    /** Complementarias activas; las ya propuestas (generales) en el período llevan el programa que las propuso. */
+    /** Complementarias activas; las ya propuestas en el período indican qué programas las han propuesto. */
     private List<ElectivaProgramadaDto.AsignaturaItem> bancoComplementarias(Long periodoId) {
-        Map<String, String> programadaPor = new HashMap<>();
+        Map<String, java.util.LinkedHashSet<String>> programadaPor = new HashMap<>();
         for (CursoProgramacion c : cursoRepository.findPropuestasComplementarias(periodoId)) {
             if (!c.isExcluido() && esPropuesta(c.getCodeCourseEspacio()) && c.getAsignatura() != null) {
                 String nombreProg = c.getPrograma().getNameProgram() != null
                         ? c.getPrograma().getNameProgram() : c.getPrograma().getCodeProgram();
-                programadaPor.putIfAbsent(c.getAsignatura().getCodeCourse().toUpperCase(), nombreProg);
+                programadaPor.computeIfAbsent(c.getAsignatura().getCodeCourse().toUpperCase(),
+                        k -> new java.util.LinkedHashSet<>()).add(nombreProg);
             }
         }
         List<Asignatura> complementarias = asignaturaRepository.findActiveComplementarias();
@@ -474,8 +466,12 @@ public class ElectivaProgramadaService {
                     .toList();
         }
         return complementarias.stream()
-                .map(a -> new ElectivaProgramadaDto.AsignaturaItem(a.getCodeCourse(), a.getNameCourse(),
-                        a.getCredits(), programadaPor.get(a.getCodeCourse().toUpperCase())))
+                .map(a -> {
+                    java.util.Set<String> programas = programadaPor.get(a.getCodeCourse().toUpperCase());
+                    String etiqueta = (programas == null || programas.isEmpty()) ? null : String.join(", ", programas);
+                    return new ElectivaProgramadaDto.AsignaturaItem(a.getCodeCourse(), a.getNameCourse(),
+                            a.getCredits(), etiqueta);
+                })
                 .toList();
     }
 

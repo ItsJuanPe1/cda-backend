@@ -76,7 +76,7 @@ class ProgramacionServiceAsignarDocenteTest {
                 .periodo(periodo)
                 .programa(programa)
                 .asignatura(Asignatura.builder().codeCourse("MAT101").nameCourse("Cálculo")
-                        .horasSemanales(horas).build())
+                        .horasSemanales(horas != null ? java.math.BigDecimal.valueOf(horas) : null).build())
                 .nombreAsignatura("Cálculo")
                 .grupo(50)
                 .estado(estado)
@@ -192,7 +192,7 @@ class ProgramacionServiceAsignarDocenteTest {
     void asignar_descuentaHorasYaAsignadasDeDisponibilidad() {
         cursoCargado(curso(4, CursoProgramacion.ESTADO_PROGRAMADO, null));
         docenteBloqueado(ana);
-        when(cursoRepository.sumarHorasExcluyendo(12L, 5L, 101L)).thenReturn(5L);
+        when(cursoRepository.sumarHorasExcluyendo(12L, 5L, 101L)).thenReturn(java.math.BigDecimal.valueOf(5));
         // 8 horas registradas - 5 ya comprometidas = 3; no alcanza para 4.
         assertThrows(ConflictException.class, () -> service.asignarDocente(101L, 12L, false));
         verify(cursoRepository, never()).save(any());
@@ -202,7 +202,7 @@ class ProgramacionServiceAsignarDocenteTest {
     void asignar_conHorasSuficientesYAsignacionesPrevias_permite() {
         cursoCargado(curso(3, CursoProgramacion.ESTADO_PROGRAMADO, null));
         docenteBloqueado(ana);
-        when(cursoRepository.sumarHorasExcluyendo(12L, 5L, 101L)).thenReturn(5L);
+        when(cursoRepository.sumarHorasExcluyendo(12L, 5L, 101L)).thenReturn(java.math.BigDecimal.valueOf(5));
         assertDoesNotThrow(() -> service.asignarDocente(101L, 12L, false));
         verify(cursoRepository).save(any());
     }
@@ -216,7 +216,7 @@ class ProgramacionServiceAsignarDocenteTest {
                 .build();
         cursoCargado(CursoProgramacion.builder()
                 .id(101L).periodo(cerrado).programa(programa)
-                .asignatura(Asignatura.builder().codeCourse("MAT101").horasSemanales(4).build())
+                .asignatura(Asignatura.builder().codeCourse("MAT101").horasSemanales(java.math.BigDecimal.valueOf(4)).build())
                 .estado(CursoProgramacion.ESTADO_PROGRAMADO).build());
         when(accesoProgramaService.alcanceActual())
                 .thenReturn(new AccesoProgramaService.Alcance(false, "P1"));
@@ -250,7 +250,7 @@ class ProgramacionServiceAsignarDocenteTest {
         cursoCargado(c);
         docenteBloqueado(ana);
         doThrow(new ConflictException("El docente ya tiene 18 h en este período; este curso suma 4 h (límite 20 h)"))
-                .when(cargaDocenteService).validar(12L, 5L, 101L, 4);
+                .when(cargaDocenteService).validar(12L, 5L, 101L, java.math.BigDecimal.valueOf(4));
 
         ConflictException ex = assertThrows(ConflictException.class,
                 () -> service.asignarDocente(101L, 12L, false));
@@ -269,7 +269,7 @@ class ProgramacionServiceAsignarDocenteTest {
 
         assertEquals(12L, r.getIdDocente());
         assertEquals(CursoProgramacion.ESTADO_ASIGNADO, r.getEstado());
-        verify(cargaDocenteService).validar(12L, 5L, 101L, 4);
+        verify(cargaDocenteService).validar(12L, 5L, 101L, java.math.BigDecimal.valueOf(4));
     }
 
     @Test
@@ -279,7 +279,7 @@ class ProgramacionServiceAsignarDocenteTest {
 
         assertDoesNotThrow(() -> service.asignarDocente(101L, 12L, false));
 
-        verify(cargaDocenteService).validar(12L, 5L, 101L, 4);
+        verify(cargaDocenteService).validar(12L, 5L, 101L, java.math.BigDecimal.valueOf(4));
     }
 
     // ------------------------------------------------------------ lo que no debe cambiar

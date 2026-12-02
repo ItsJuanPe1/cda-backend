@@ -128,7 +128,7 @@ public class ProgramacionExcelService {
                 // 6: Intensidad Horaria
                 String horas = "";
                 if (curso.getAsignatura() != null && curso.getAsignatura().getHorasSemanales() != null) {
-                    horas = String.valueOf(curso.getAsignatura().getHorasSemanales());
+                    horas = CargaDocenteService.formatearHoras(curso.getAsignatura().getHorasSemanales());
                 }
                 crearCelda(row, 6, horas, estiloCentro);
 

@@ -2,6 +2,7 @@ package co.edu.univalle.palmira.dto;
 
 import co.edu.univalle.palmira.model.enums.Jornada;
 
+import java.math.BigDecimal;
 import java.time.LocalTime;
 import java.util.List;
 
@@ -46,7 +47,7 @@ public class ElectivaProgramadaDto {
             /** HU-051: mensaje para el admin cuando no hay docentes asociados; null si los hay. */
             String alerta,
             /** Horas semanales de la asignatura (para validar la carga del docente al designarlo). */
-            Integer horasSemanales,
+            BigDecimal horasSemanales,
             Integer dia,
             LocalTime horaInicio,
             LocalTime horaFin,
@@ -58,7 +59,7 @@ public class ElectivaProgramadaDto {
                         Integer semestre, String codeCourse, String nombreAsignatura, Integer grupo,
                         String codigoCurso, Integer cupos, Jornada jornada, Long idDocente,
                         String nombreDocente, int docentesAsociados, boolean sinDocentesAsociados,
-                        String alerta, Integer horasSemanales) {
+                        String alerta, BigDecimal horasSemanales) {
             this(cursoId, codeProgram, codeEspacio, nombreEspacio, semestre, codeCourse, nombreAsignatura,
                     grupo, codigoCurso, cupos, jornada, idDocente, nombreDocente, docentesAsociados,
                     sinDocentesAsociados, alerta, horasSemanales, null, null, null, null, null, null, null);

@@ -1,11 +1,14 @@
 package co.edu.univalle.palmira.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+
+import java.math.BigDecimal;
 
 public class AsignaturaDto {
 
@@ -19,12 +22,12 @@ public class AsignaturaDto {
             String facultad,
             @JsonProperty("id_facultad") Integer idFacultad,
             Boolean activo,
-            @JsonProperty("horas_semanales") Integer horasSemanales,
+            @JsonProperty("horas_semanales") BigDecimal horasSemanales,
             @JsonProperty("codigo_escuela") String codigoEscuela
     ) {
         public Response(String codeCourse, String nameCourse, Integer credits, Boolean isElective,
                         Boolean esComplementaria, Boolean esBasica, String facultad,
-                        Integer idFacultad, Boolean activo, Integer horasSemanales) {
+                        Integer idFacultad, Boolean activo, BigDecimal horasSemanales) {
             this(codeCourse, nameCourse, credits, isElective, esComplementaria, esBasica,
                     facultad, idFacultad, activo, horasSemanales, null);
         }
@@ -68,9 +71,9 @@ public class AsignaturaDto {
             Integer idFacultad,
 
             @JsonProperty("horas_semanales")
-            @Min(value = 0, message = "Las horas semanales deben estar entre 0 y 20")
-            @Max(value = 20, message = "Las horas semanales deben estar entre 0 y 20")
-            Integer horasSemanales,
+            @DecimalMin(value = "0.0", message = "Las horas semanales deben estar entre 0 y 20")
+            @DecimalMax(value = "20.0", message = "Las horas semanales deben estar entre 0 y 20")
+            BigDecimal horasSemanales,
 
             @JsonProperty("codigo_escuela")
             @Size(max = 3, message = "El código de escuela no puede exceder 3 caracteres")
@@ -78,15 +81,22 @@ public class AsignaturaDto {
     ) {
         public CreateRequest(String codeCourse, String nameCourse, Integer credits, Boolean isElective,
                              Boolean esComplementaria, Boolean esBasica, String facultad, Integer idFacultad,
-                             Integer horasSemanales) {
+                             BigDecimal horasSemanales) {
             this(codeCourse, nameCourse, credits, isElective, esComplementaria, esBasica,
                     facultad, idFacultad, horasSemanales, null);
         }
 
         public CreateRequest(String codeCourse, String nameCourse, Integer credits, Boolean isElective,
+                             Boolean esComplementaria, Boolean esBasica, String facultad, Integer idFacultad,
+                             Integer horasSemanales) {
+            this(codeCourse, nameCourse, credits, isElective, esComplementaria, esBasica,
+                    facultad, idFacultad, horasSemanales != null ? BigDecimal.valueOf(horasSemanales) : null, null);
+        }
+
+        public CreateRequest(String codeCourse, String nameCourse, Integer credits, Boolean isElective,
                              Boolean esComplementaria, Boolean esBasica, String facultad, Integer idFacultad) {
             this(codeCourse, nameCourse, credits, isElective, esComplementaria, esBasica,
-                    facultad, idFacultad, null, null);
+                    facultad, idFacultad, (BigDecimal) null, null);
         }
     }
 
@@ -115,9 +125,9 @@ public class AsignaturaDto {
             Boolean activo,
 
             @JsonProperty("horas_semanales")
-            @Min(value = 0, message = "Las horas semanales deben estar entre 0 y 20")
-            @Max(value = 20, message = "Las horas semanales deben estar entre 0 y 20")
-            Integer horasSemanales
+            @DecimalMin(value = "0.0", message = "Las horas semanales deben estar entre 0 y 20")
+            @DecimalMax(value = "20.0", message = "Las horas semanales deben estar entre 0 y 20")
+            BigDecimal horasSemanales
     ) {
         public UpdateRequest(String nameCourse, Integer credits, Boolean isElective, Boolean esComplementaria,
                              Boolean esBasica, String facultad, Integer idFacultad, Boolean activo) {

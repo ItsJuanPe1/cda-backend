@@ -13,6 +13,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -40,11 +41,12 @@ public class MisCursosService {
                 .orElseThrow(() -> new AccessDeniedException(AccesoProgramaService.MSG_SIN_PERMISO));
 
         int limite = cargaProperties.getMaxHorasDocente();
+        BigDecimal limiteBd = BigDecimal.valueOf(limite);
         Optional<PeriodoAcademico> vigente = periodoRepository.findFirstByVigenteTrue()
                 .filter(p -> p.isVigente()
                         && (p.getEstado() == null || "VIGENTE".equalsIgnoreCase(p.getEstado())));
         if (vigente.isEmpty()) {
-            return new MisCursosDto.Respuesta(null, 0, limite, limite, List.of());
+            return new MisCursosDto.Respuesta(null, BigDecimal.ZERO, limite, limiteBd, List.of());
         }
         PeriodoAcademico periodo = vigente.get();
 
@@ -57,14 +59,16 @@ public class MisCursosService {
                 .map(MisCursosService::toCurso)
                 .toList();
 
-        int total = cursos.stream().mapToInt(MisCursosDto.Curso::horas).sum();
+        BigDecimal total = cursos.stream()
+                .map(MisCursosDto.Curso::horas)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
         return new MisCursosDto.Respuesta(
                 new MisCursosDto.Periodo(periodo.getId(), periodo.getNombre()),
-                total, limite, Math.max(0, limite - total), cursos);
+                total, limite, limiteBd.subtract(total).max(BigDecimal.ZERO), cursos);
     }
 
     private static MisCursosDto.Curso toCurso(CursoProgramacion c) {
-        Integer horas = c.getAsignatura().getHorasSemanales();
+        BigDecimal horas = c.getAsignatura().getHorasSemanales();
         String codigo = c.getAsignatura().getCodeCourse();
         return new MisCursosDto.Curso(
                 c.getId(),
@@ -72,7 +76,7 @@ public class MisCursosService {
                 c.getNombreAsignatura(),
                 c.getPrograma().getNameProgram(),
                 c.getJornada() != null ? c.getJornada().name() : null,
-                horas != null ? horas : 0,
+                horas != null ? horas : BigDecimal.ZERO,
                 horas == null);
     }
 }
