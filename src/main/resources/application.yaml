@@ -27,11 +27,11 @@ spring:
     password: ${DB_PASSWORD:postgres}
     driver-class-name: org.postgresql.Driver
     hikari:
-      maximum-pool-size: 15
-      minimum-idle: 5
+      maximum-pool-size: ${DB_POOL_MAX:5}
+      minimum-idle: ${DB_POOL_MIN:1}
       connection-timeout: 20000
-      idle-timeout: 300000
-      max-lifetime: 1200000
+      idle-timeout: 60000
+      max-lifetime: 600000
       data-source-properties:
         reWriteBatchedInserts: true
   jpa:
