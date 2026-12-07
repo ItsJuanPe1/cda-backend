@@ -60,9 +60,6 @@ public class AsignaturaService {
         if (asignaturaRepository.existsById(normalizedCode)) {
             throw new BadRequestException("Ya existe una asignatura con el código: " + normalizedCode);
         }
-        if (asignaturaRepository.countByNormalizedName(normalizedName) > 0) {
-            throw new BadRequestException("Ya existe una asignatura con el nombre: " + normalizedName);
-        }
 
         String codigoEscuela = resolverCodigoEscuela(request.codigoEscuela(), normalizedCode);
 
@@ -93,10 +90,6 @@ public class AsignaturaService {
         if (request.nameCourse() != null) {
             String normalizedName = request.nameCourse().trim();
             validarNombre(normalizedName);
-            if (!normalizedName.equalsIgnoreCase(asignatura.getNameCourse())
-                    && asignaturaRepository.countByNormalizedNameExcludingCode(normalizedName, normalizedCode) > 0) {
-                throw new BadRequestException("Ya existe una asignatura con el nombre: " + normalizedName);
-            }
             asignatura.setNameCourse(normalizedName);
         }
         if (request.credits() != null) {
