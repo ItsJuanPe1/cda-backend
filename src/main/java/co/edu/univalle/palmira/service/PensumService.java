@@ -116,7 +116,7 @@ public class PensumService {
                 .asignatura(asignatura)
                 .nameCourseSnapshot(asignatura.getNameCourse())
                 .semestre(semestre)
-                .isElective(asignatura.getIsElective())
+                .isElective(ElectivaProgramadaService.esEspacioMalla(courseCode))
                 .facultad(asignatura.getFacultad())
                 .numeroResolucion(programa.getNumeroResolucion())
                 .numeroSemestres(programa.getNumeroSemestre())
@@ -237,7 +237,7 @@ public class PensumService {
                     .asignatura(asignatura)
                     .nameCourseSnapshot(asignatura.getNameCourse())
                     .semestre(item.semestre())
-                    .isElective(asignatura.getIsElective())
+                    .isElective(ElectivaProgramadaService.esEspacioMalla(courseCode))
                     .facultad(meta)
                     .numeroResolucion(resolucionClean)
                     .numeroSemestres(numSemestres)
@@ -398,7 +398,7 @@ public class PensumService {
                 existing.setSemestre(item.semestre());
                 existing.setAsignatura(asignatura);
                 existing.setNameCourseSnapshot(asignatura.getNameCourse());
-                existing.setIsElective(asignatura.getIsElective());
+                existing.setIsElective(ElectivaProgramadaService.esEspacioMalla(courseCode));
                 existing.setFacultad(meta);
                 existing.setNumeroResolucion(resolucionClean);
                 existing.setNumeroSemestres(numSemestres);
@@ -414,7 +414,7 @@ public class PensumService {
                         .asignatura(asignatura)
                         .nameCourseSnapshot(asignatura.getNameCourse())
                         .semestre(item.semestre())
-                        .isElective(asignatura.getIsElective())
+                        .isElective(ElectivaProgramadaService.esEspacioMalla(courseCode))
                         .facultad(meta)
                         .numeroResolucion(resolucionClean)
                         .numeroSemestres(numSemestres)
