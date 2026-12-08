@@ -88,6 +88,7 @@ public class ProgramaService {
                 .idFacultadPrograma(request.idFacultadPrograma())
                 .apertura(normalizeApertura(request.apertura()))
                 .numeroResolucion(request.numeroResolucion() == null ? null : request.numeroResolucion().trim())
+                .correoCoordinacion(normalizeCorreo(request.correoCoordinacion()))
                 .build();
 
         // Criterio 3: un programa nuevo no tiene malla ni cohortes
@@ -137,6 +138,9 @@ public class ProgramaService {
         }
         if (request.numeroResolucion() != null && !request.numeroResolucion().isBlank()) {
             programa.setNumeroResolucion(request.numeroResolucion().trim());
+        }
+        if (request.correoCoordinacion() != null) {
+            programa.setCorreoCoordinacion(normalizeCorreo(request.correoCoordinacion()));
         }
 
         return toResponseWithCount(programaRepository.save(programa));
@@ -316,10 +320,15 @@ public class ProgramaService {
                 p.getIdFacultadPrograma(),
                 totalAsignaturas,
                 p.getApertura(),
-                p.getNumeroResolucion());
+                p.getNumeroResolucion(),
+                p.getCorreoCoordinacion());
     }
 
     private String normalizeApertura(String apertura) {
         return apertura == null || apertura.isBlank() ? null : apertura.trim().toUpperCase();
+    }
+
+    private String normalizeCorreo(String correo) {
+        return correo == null || correo.isBlank() ? null : correo.trim().toLowerCase();
     }
 }

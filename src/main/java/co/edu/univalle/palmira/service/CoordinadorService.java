@@ -81,7 +81,14 @@ public class CoordinadorService {
             throw new ConflictException("El programa " + progCode + " ya tiene un coordinador activo asignado");
         }
 
-        String emailInst = request.correoInstitucional().trim().toLowerCase();
+        String emailInst = (request.correoInstitucional() != null && !request.correoInstitucional().isBlank())
+                ? request.correoInstitucional().trim().toLowerCase()
+                : (programa.getCorreoCoordinacion() != null && !programa.getCorreoCoordinacion().isBlank()
+                        ? programa.getCorreoCoordinacion().trim().toLowerCase()
+                        : null);
+        if (emailInst == null) {
+            throw new BadRequestException("El correo institucional de coordinación es obligatorio (el programa no tiene correo configurado)");
+        }
 
         Coordinador coordinador = Coordinador.builder()
                 .docente(docente)
@@ -120,6 +127,10 @@ public class CoordinadorService {
 
         if (request.correoInstitucional() != null && !request.correoInstitucional().trim().isEmpty()) {
             coordinador.setCorreoInstitucional(request.correoInstitucional().trim().toLowerCase());
+        } else if (coordinador.getPrograma() != null
+                && coordinador.getPrograma().getCorreoCoordinacion() != null
+                && !coordinador.getPrograma().getCorreoCoordinacion().isBlank()) {
+            coordinador.setCorreoInstitucional(coordinador.getPrograma().getCorreoCoordinacion().trim().toLowerCase());
         }
 
         if (request.activo() != null) {
