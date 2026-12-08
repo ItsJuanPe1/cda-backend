@@ -38,7 +38,6 @@ public class CoordinadorDto {
             @JsonProperty("code_program")
             String codeProgram,
 
-            @NotBlank(message = "El correo institucional de coordinación es obligatorio")
             @Email(message = "El correo institucional debe tener un formato válido")
             @Size(max = 150, message = "El correo institucional no puede exceder 150 caracteres")
             @JsonProperty("correo_institucional")

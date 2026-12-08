@@ -50,4 +50,7 @@ public class Programa {
 
     @Column(name = "numero_resolucion", length = 50)
     private String numeroResolucion;
+
+    @Column(name = "correo_coordinacion", length = 150)
+    private String correoCoordinacion;
 }

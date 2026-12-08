@@ -45,13 +45,14 @@ public class ProgramaDto {
             @JsonProperty("id_facultad_programa") Integer idFacultadPrograma,
             @JsonProperty("total_asignaturas") Long totalAsignaturas,
             @JsonProperty("apertura") String apertura,
-            @JsonProperty("numero_resolucion") String numeroResolucion
+            @JsonProperty("numero_resolucion") String numeroResolucion,
+            @JsonProperty("correo_coordinacion") String correoCoordinacion
     ) {
         public Response(String codeProgram, String nameProgram, Jornada jornada,
                         Integer numeroSemestre, Integer semestresNocturna, TipoIngreso ingreso,
                         EstadoPrograma estado, Integer idFacultadPrograma, Long totalAsignaturas) {
             this(codeProgram, nameProgram, jornada, numeroSemestre, semestresNocturna, ingreso,
-                    estado, idFacultadPrograma, totalAsignaturas, null, null);
+                    estado, idFacultadPrograma, totalAsignaturas, null, null, null);
         }
 
         public Response(String codeProgram, String nameProgram, Jornada jornada,
@@ -59,7 +60,15 @@ public class ProgramaDto {
                         EstadoPrograma estado, Integer idFacultadPrograma, Long totalAsignaturas,
                         String apertura) {
             this(codeProgram, nameProgram, jornada, numeroSemestre, semestresNocturna, ingreso,
-                    estado, idFacultadPrograma, totalAsignaturas, apertura, null);
+                    estado, idFacultadPrograma, totalAsignaturas, apertura, null, null);
+        }
+
+        public Response(String codeProgram, String nameProgram, Jornada jornada,
+                        Integer numeroSemestre, Integer semestresNocturna, TipoIngreso ingreso,
+                        EstadoPrograma estado, Integer idFacultadPrograma, Long totalAsignaturas,
+                        String apertura, String numeroResolucion) {
+            this(codeProgram, nameProgram, jornada, numeroSemestre, semestresNocturna, ingreso,
+                    estado, idFacultadPrograma, totalAsignaturas, apertura, numeroResolucion, null);
         }
     }
 
@@ -111,14 +120,18 @@ public class ProgramaDto {
             @JsonProperty("numero_resolucion")
             @NotBlank(message = MSG_NUMERO_RESOLUCION_OBLIGATORIO)
             @Size(max = 50, message = MSG_NUMERO_RESOLUCION_LARGO)
-            String numeroResolucion
+            String numeroResolucion,
+
+            @JsonProperty("correo_coordinacion")
+            @Size(max = 150, message = "El correo de coordinación no puede superar 150 caracteres")
+            String correoCoordinacion
     ) {
         // Compatibilidad: sin apertura ni número de resolución
         public CreateRequest(String codeProgram, String nameProgram, String jornada,
                              Integer numeroSemestre, Integer semestresNocturna, String ingreso,
                              String estado, Integer idFacultadPrograma) {
             this(codeProgram, nameProgram, jornada, numeroSemestre, semestresNocturna,
-                    ingreso, estado, idFacultadPrograma, null, null);
+                    ingreso, estado, idFacultadPrograma, null, null, null);
         }
 
         // Compatibilidad: sin número de resolución
@@ -126,7 +139,16 @@ public class ProgramaDto {
                              Integer numeroSemestre, Integer semestresNocturna, String ingreso,
                              String estado, Integer idFacultadPrograma, String apertura) {
             this(codeProgram, nameProgram, jornada, numeroSemestre, semestresNocturna,
-                    ingreso, estado, idFacultadPrograma, apertura, null);
+                    ingreso, estado, idFacultadPrograma, apertura, null, null);
+        }
+
+        // Compatibilidad: sin correo de coordinación
+        public CreateRequest(String codeProgram, String nameProgram, String jornada,
+                             Integer numeroSemestre, Integer semestresNocturna, String ingreso,
+                             String estado, Integer idFacultadPrograma, String apertura,
+                             String numeroResolucion) {
+            this(codeProgram, nameProgram, jornada, numeroSemestre, semestresNocturna,
+                    ingreso, estado, idFacultadPrograma, apertura, numeroResolucion, null);
         }
     }
 
@@ -178,15 +200,28 @@ public class ProgramaDto {
             // Solo se envía cuando el administrador realmente cambia la asignación.
             @JsonProperty("id_coordinador_nuevo")
             @Positive(message = "El ID del coordinador debe ser positivo")
-            Integer idCoordinadorNuevo
+            Integer idCoordinadorNuevo,
+
+            @JsonProperty("correo_coordinacion")
+            @Size(max = 150, message = "El correo de coordinación no puede superar 150 caracteres")
+            String correoCoordinacion
     ) {
+        // Compatibilidad con llamadas que todavía usan los 11 campos anteriores.
+        public UpdateRequest(String codeProgram, String nameProgram, String jornada,
+                             Integer numeroSemestre, Integer semestresNocturna, String ingreso,
+                             String estado, Integer idFacultadPrograma, String apertura,
+                             String numeroResolucion, Integer idCoordinadorNuevo) {
+            this(codeProgram, nameProgram, jornada, numeroSemestre, semestresNocturna,
+                    ingreso, estado, idFacultadPrograma, apertura, numeroResolucion, idCoordinadorNuevo, null);
+        }
+
         // Compatibilidad con llamadas que todavía usan los 10 campos anteriores.
         public UpdateRequest(String codeProgram, String nameProgram, String jornada,
                              Integer numeroSemestre, Integer semestresNocturna, String ingreso,
                              String estado, Integer idFacultadPrograma, String apertura,
                              String numeroResolucion) {
             this(codeProgram, nameProgram, jornada, numeroSemestre, semestresNocturna,
-                    ingreso, estado, idFacultadPrograma, apertura, numeroResolucion, null);
+                    ingreso, estado, idFacultadPrograma, apertura, numeroResolucion, null, null);
         }
 
         // Compatibilidad: sin apertura ni número de resolución.
@@ -194,7 +229,7 @@ public class ProgramaDto {
                              Integer numeroSemestre, Integer semestresNocturna, String ingreso,
                              String estado, Integer idFacultadPrograma) {
             this(codeProgram, nameProgram, jornada, numeroSemestre, semestresNocturna,
-                    ingreso, estado, idFacultadPrograma, null, null, null);
+                    ingreso, estado, idFacultadPrograma, null, null, null, null);
         }
 
         // Compatibilidad: sin número de resolución.
@@ -202,7 +237,7 @@ public class ProgramaDto {
                              Integer numeroSemestre, Integer semestresNocturna, String ingreso,
                              String estado, Integer idFacultadPrograma, String apertura) {
             this(codeProgram, nameProgram, jornada, numeroSemestre, semestresNocturna,
-                    ingreso, estado, idFacultadPrograma, apertura, null, null);
+                    ingreso, estado, idFacultadPrograma, apertura, null, null, null);
         }
     }
 }
