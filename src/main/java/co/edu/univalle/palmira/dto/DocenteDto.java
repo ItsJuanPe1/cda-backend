@@ -201,12 +201,38 @@ public class DocenteDto {
             @JsonProperty("nombre") String nombre) {
     }
 
+    public record ImportacionCsvDetalle(
+            @JsonProperty("fila") int fila,
+            @JsonProperty("numero_documento") String numeroDocumento,
+            @JsonProperty("nombre_completo") String nombreCompleto,
+            @JsonProperty("correo_institucional") String correoInstitucional,
+            @JsonProperty("tipo_docente") String tipoDocente,
+            @JsonProperty("categoria") String categoria,
+            @JsonProperty("accion") String accion) {
+    }
+
     public record ImportacionCsvResponse(
+            @JsonProperty("importacion_id") String importacionId,
             @JsonProperty("total_procesados") int totalProcesados,
             @JsonProperty("creados") int creados,
             @JsonProperty("actualizados") int actualizados,
             @JsonProperty("omitidos") int omitidos,
-            @JsonProperty("errores") java.util.List<String> errores) {
+            @JsonProperty("errores") java.util.List<String> errores,
+            @JsonProperty("detalles") java.util.List<ImportacionCsvDetalle> detalles) {
+
+        public ImportacionCsvResponse(
+                int totalProcesados,
+                int creados,
+                int actualizados,
+                int omitidos,
+                java.util.List<String> errores) {
+            this(null, totalProcesados, creados, actualizados, omitidos, errores, java.util.List.of());
+        }
+    }
+
+    public record DeshacerImportacionCsvResponse(
+            @JsonProperty("eliminados") int eliminados,
+            @JsonProperty("restaurados") int restaurados) {
     }
 
     public record Response(

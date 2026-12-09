@@ -54,6 +54,28 @@ public class DocenteService {
     private final UsuarioAccesoService usuarioAccesoService;
     private final EscuelaRepository escuelaRepository;
 
+    private final java.util.concurrent.ConcurrentHashMap<String, ImportacionCsvSnapshot> importacionesRecientes =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private record DocenteSnapshot(
+            Long id,
+            String nombres,
+            String apellidos,
+            co.edu.univalle.palmira.model.enums.TipoDocumento tipoDocumento,
+            String correoInstitucional,
+            co.edu.univalle.palmira.model.enums.TipoDocente tipoDocente,
+            co.edu.univalle.palmira.model.enums.CategoriaDocente categoria,
+            String telefono,
+            String celular,
+            String direccion) {
+    }
+
+    private record ImportacionCsvSnapshot(
+            java.time.Instant creadaEn,
+            List<Long> docentesCreadosIds,
+            List<DocenteSnapshot> docentesActualizadosPrevios) {
+    }
+
     @Autowired
     public DocenteService(DocenteRepository docenteRepository,
                           ProgramaRepository programaRepository,
@@ -284,6 +306,9 @@ public class DocenteService {
         int actualizados = 0;
         int omitidos = 0;
         List<String> errores = new java.util.ArrayList<>();
+        List<DocenteDto.ImportacionCsvDetalle> detalles = new java.util.ArrayList<>();
+        List<Long> creadosIds = new java.util.ArrayList<>();
+        Map<Long, DocenteSnapshot> previosPorId = new java.util.LinkedHashMap<>();
 
         for (int i = 1; i < lineas.size(); i++) {
             String rawLine = lineas.get(i);
@@ -335,6 +360,21 @@ public class DocenteService {
                 }
 
                 if (existente != null) {
+                    if (existente.getId() != null
+                            && !creadosIds.contains(existente.getId())
+                            && !previosPorId.containsKey(existente.getId())) {
+                        previosPorId.put(existente.getId(), new DocenteSnapshot(
+                                existente.getId(),
+                                existente.getNombres(),
+                                existente.getApellidos(),
+                                existente.getTipoDocumento(),
+                                existente.getCorreoInstitucional(),
+                                existente.getTipoDocente(),
+                                existente.getCategoria(),
+                                existente.getTelefono(),
+                                existente.getCelular(),
+                                existente.getDireccion()));
+                    }
                     String correoAnterior = existente.getCorreoInstitucional();
                     existente.setNombres(nombres);
                     existente.setApellidos(apellidos);
@@ -352,6 +392,14 @@ public class DocenteService {
                     porCorreo.put(guardado.getCorreoInstitucional().toLowerCase(java.util.Locale.ROOT), guardado);
                     sincronizarUsuario(correoAnterior, guardado);
                     actualizados++;
+                    detalles.add(new DocenteDto.ImportacionCsvDetalle(
+                            filaNum,
+                            guardado.getNumeroDocumento(),
+                            (guardado.getNombres() + " " + guardado.getApellidos()).trim(),
+                            guardado.getCorreoInstitucional(),
+                            guardado.getTipoDocente() != null ? guardado.getTipoDocente().name() : null,
+                            guardado.getCategoria() != null ? guardado.getCategoria().name() : null,
+                            "ACTUALIZADO"));
                 } else {
                     Docente nuevo = Docente.builder()
                             .nombres(nombres)
@@ -367,10 +415,21 @@ public class DocenteService {
                             .estado(true)
                             .build();
                     Docente guardado = docenteRepository.save(nuevo);
+                    if (guardado.getId() != null) {
+                        creadosIds.add(guardado.getId());
+                    }
                     porDocumento.put(guardado.getNumeroDocumento(), guardado);
                     porCorreo.put(guardado.getCorreoInstitucional().toLowerCase(java.util.Locale.ROOT), guardado);
                     sincronizarUsuario(null, guardado);
                     creados++;
+                    detalles.add(new DocenteDto.ImportacionCsvDetalle(
+                            filaNum,
+                            guardado.getNumeroDocumento(),
+                            (guardado.getNombres() + " " + guardado.getApellidos()).trim(),
+                            guardado.getCorreoInstitucional(),
+                            guardado.getTipoDocente() != null ? guardado.getTipoDocente().name() : null,
+                            guardado.getCategoria() != null ? guardado.getCategoria().name() : null,
+                            "CREADO"));
                 }
             } catch (Exception ex) {
                 omitidos++;
@@ -378,7 +437,68 @@ public class DocenteService {
             }
         }
 
-        return new DocenteDto.ImportacionCsvResponse(totalProcesados, creados, actualizados, omitidos, errores);
+        // Guardar snapshot para permitir "Deshacer carga" (TTL 2 horas)
+        java.time.Instant ahora = java.time.Instant.now();
+        importacionesRecientes.entrySet().removeIf(e ->
+                e.getValue().creadaEn().isBefore(ahora.minus(java.time.Duration.ofHours(2))));
+        String importacionId = null;
+        if (!creadosIds.isEmpty() || !previosPorId.isEmpty()) {
+            importacionId = java.util.UUID.randomUUID().toString();
+            importacionesRecientes.put(importacionId, new ImportacionCsvSnapshot(
+                    ahora,
+                    List.copyOf(creadosIds),
+                    List.copyOf(previosPorId.values())));
+        }
+
+        return new DocenteDto.ImportacionCsvResponse(
+                importacionId, totalProcesados, creados, actualizados, omitidos, errores, detalles);
+    }
+
+    @Transactional
+    public DocenteDto.DeshacerImportacionCsvResponse deshacerImportacionCsv(String importacionId) {
+        if (importacionId == null || importacionId.isBlank()) {
+            throw new BadRequestException("Identificador de importación inválido");
+        }
+        ImportacionCsvSnapshot snapshot = importacionesRecientes.remove(importacionId);
+        if (snapshot == null) {
+            throw new BadRequestException(
+                    "No se encontró la importación para deshacer o ya fue revertida anteriormente.");
+        }
+
+        int restaurados = 0;
+        for (DocenteSnapshot prev : snapshot.docentesActualizadosPrevios()) {
+            java.util.Optional<Docente> opt = docenteRepository.findById(prev.id());
+            if (opt.isEmpty()) continue;
+            Docente d = opt.get();
+            String correoActual = d.getCorreoInstitucional();
+            d.setNombres(prev.nombres());
+            d.setApellidos(prev.apellidos());
+            d.setTipoDocumento(prev.tipoDocumento());
+            d.setCorreoInstitucional(prev.correoInstitucional());
+            d.setTipoDocente(prev.tipoDocente());
+            d.setCategoria(prev.categoria());
+            d.setTelefono(prev.telefono());
+            d.setCelular(prev.celular());
+            d.setDireccion(prev.direccion());
+            Docente guardado = docenteRepository.save(d);
+            sincronizarUsuario(correoActual, guardado);
+            restaurados++;
+        }
+
+        int eliminados = 0;
+        for (Long idCreado : snapshot.docentesCreadosIds()) {
+            java.util.Optional<Docente> opt = docenteRepository.findById(idCreado);
+            if (opt.isEmpty()) continue;
+            Docente d = opt.get();
+            String correo = d.getCorreoInstitucional();
+            docenteRepository.delete(d);
+            if (correo != null && !correo.isBlank()) {
+                usuarioAccesoService.cambiarEstado(correo, false);
+            }
+            eliminados++;
+        }
+
+        return new DocenteDto.DeshacerImportacionCsvResponse(eliminados, restaurados);
     }
 
     private static String csvVal(List<String> cols, Map<String, Integer> colIdx, String key) {
