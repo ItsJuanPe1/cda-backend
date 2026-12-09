@@ -54,6 +54,14 @@ public class DocenteController {
         return ResponseEntity.ok(docenteService.importarCsv(file));
     }
 
+    @DeleteMapping("/importar-csv/{importacionId}")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ADMIN')")
+    @Operation(summary = "Deshacer una importación CSV reciente de docentes (elimina creados y restaura actualizados)")
+    public ResponseEntity<DocenteDto.DeshacerImportacionCsvResponse> deshacerImportacionCsv(
+            @PathVariable("importacionId") String importacionId) {
+        return ResponseEntity.ok(docenteService.deshacerImportacionCsv(importacionId));
+    }
+
     /**
      * Lista todos los docentes registrados para la vista de plantilla general.
      *
