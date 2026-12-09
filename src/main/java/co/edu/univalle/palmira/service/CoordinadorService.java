@@ -99,6 +99,9 @@ public class CoordinadorService {
 
         Coordinador guardado = coordinadorRepository.save(coordinador);
         sincronizarUsuario(null, guardado);
+        if (activo) {
+            sincronizarJornadaHermana(guardado);
+        }
         return toResponse(guardado);
     }
 
@@ -146,7 +149,60 @@ public class CoordinadorService {
 
         Coordinador guardado = coordinadorRepository.save(coordinador);
         sincronizarUsuario(correoAnterior, guardado);
+        if (Boolean.TRUE.equals(guardado.getActivo())) {
+            sincronizarJornadaHermana(guardado);
+        }
         return toResponse(guardado);
+    }
+
+    /**
+     * Si el programa tiene versión en la otra jornada (-DIU <-> -NOC), asigna o actualiza
+     * automáticamente el mismo coordinador en la jornada hermana para evitar que quede «Sin coordinador».
+     */
+    private void sincronizarJornadaHermana(Coordinador coord) {
+        if (coord.getPrograma() == null || coord.getPrograma().getCodeProgram() == null) {
+            return;
+        }
+        String code = coord.getPrograma().getCodeProgram().trim().toUpperCase();
+        String hermanoCode;
+        if (code.endsWith("-DIU")) {
+            hermanoCode = code.substring(0, code.length() - 4) + "-NOC";
+        } else if (code.endsWith("-NOC")) {
+            hermanoCode = code.substring(0, code.length() - 4) + "-DIU";
+        } else {
+            return;
+        }
+
+        Programa hermano = programaRepository.findById(hermanoCode).orElse(null);
+        if (hermano == null) {
+            return;
+        }
+
+        String correoHermano = (hermano.getCorreoCoordinacion() != null && !hermano.getCorreoCoordinacion().isBlank())
+                ? hermano.getCorreoCoordinacion().trim().toLowerCase()
+                : coord.getCorreoInstitucional();
+
+        List<Coordinador> activosHermano = coordinadorRepository.findByProgramaCodeProgram(hermanoCode).stream()
+                .filter(c -> Boolean.TRUE.equals(c.getActivo()))
+                .toList();
+
+        if (activosHermano.isEmpty()) {
+            Coordinador nuevoHermano = Coordinador.builder()
+                    .docente(coord.getDocente())
+                    .programa(hermano)
+                    .correoInstitucional(correoHermano)
+                    .activo(true)
+                    .build();
+            Coordinador savedHermano = coordinadorRepository.save(nuevoHermano);
+            sincronizarUsuario(null, savedHermano);
+        } else {
+            Coordinador actualHermano = activosHermano.get(0);
+            String correoPrevio = actualHermano.getCorreoInstitucional();
+            actualHermano.setDocente(coord.getDocente());
+            actualHermano.setCorreoInstitucional(correoHermano);
+            Coordinador savedHermano = coordinadorRepository.save(actualHermano);
+            sincronizarUsuario(correoPrevio, savedHermano);
+        }
     }
 
     @Transactional
