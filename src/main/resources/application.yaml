@@ -30,10 +30,14 @@ spring:
       maximum-pool-size: ${DB_POOL_MAX:5}
       minimum-idle: ${DB_POOL_MIN:1}
       connection-timeout: 20000
-      idle-timeout: 60000
-      max-lifetime: 600000
+      validation-timeout: 5000
+      keepalive-time: 120000
+      idle-timeout: 180000
+      max-lifetime: 300000
       data-source-properties:
         reWriteBatchedInserts: true
+        tcpKeepAlive: true
+        socketTimeout: 30
   jpa:
     hibernate:
       # El esquema lo gobierna Flyway; Hibernate no crea ni altera tablas.
