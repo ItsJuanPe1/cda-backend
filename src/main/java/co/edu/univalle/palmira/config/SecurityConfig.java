@@ -75,7 +75,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // Rutas públicas: autenticación, Swagger y health
                         .requestMatchers("/api/auth/**", "/swagger-ui/**", "/swagger-ui.html",
-                                "/v3/api-docs/**", "/actuator/health", "/error").permitAll()
+                                "/v3/api-docs/**", "/api/actuator/health", "/actuator/health", "/error").permitAll()
 
                         // Perfiles propios: el coordinador consulta solo su perfil de coordinador.
                         // Aunque también tenga fila en docentes, no obtiene el endpoint /docentes/me.
